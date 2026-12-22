@@ -108,6 +108,9 @@ renders nothing without a user.
 
 ## index.ts
 
+The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
+worker and tests. The routes go in `index.ts`.
+
 ```ts
 import * as identity from "@elements/identity";
 import { router as identityRouter } from "@elements/identity/router";
