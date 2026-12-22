@@ -1,3 +1,4 @@
+import { ForbiddenError } from "@elements/app";
 import { User } from "./models";
 
 /**
@@ -78,7 +79,7 @@ export function authorize(): void {
 /** @server */
 export async function authorizeAsync(): Promise<void> {
   if (!hooks.authorize) {
-    throw new Error("@elements/identity: pass an authorize function to identity.configure() to allow access.");
+    throw new ForbiddenError("@elements/identity: pass an authorize function to identity.configure() to allow access.");
   }
 
   await hooks.authorize();
