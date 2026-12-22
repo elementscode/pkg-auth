@@ -119,10 +119,13 @@ export function setRoles(userId: string, roles: string[]): User {
         disabledAt
     `.firstOrThrow("No user has this id.");
 
+    const currentId = session.id();
     const current = session.get("userId") === user.id;
 
     for (const row of session.findActiveSessions("userId", user.id)) {
-      session.revoke(row.token);
+      if (row.id !== currentId) {
+        session.revoke(row.token);
+      }
     }
 
     if (current) {
