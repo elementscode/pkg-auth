@@ -1,0 +1,16 @@
+import { User } from "../../models";
+import { UsersView } from "../../templates/users-view";
+
+<html lang="en" class="page-identity-users" (
+  users: User[],
+)>
+  <head>
+    <title>Users</title>
+    <meta name="description" content="Every user of the app and the roles each one has.">
+  </head>
+  <body>
+    <main class="container">
+      <UsersView {users} />
+    </main>
+  </body>
+</html>

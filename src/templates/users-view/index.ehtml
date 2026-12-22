@@ -1,0 +1,80 @@
+import "./style.css";
+import { Badge } from "@elements/ui/badge";
+import { Button } from "@elements/ui/button";
+import { Input } from "@elements/ui/input";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { User } from "../../models";
+import { saveRoles } from "../../rpc";
+
+/** One row of the list: the user and the text in its roles box. */
+export interface UserRolesRow {
+  user: User;
+  roles: string;
+  saved: boolean;
+  error: string;
+}
+
+export function toRows(users: User[]): UserRolesRow[] {
+  return users.map((user) => ({ user, roles: user.roles.join(", "), saved: false, error: "" }));
+}
+
+/* The roles box holds role names separated by commas. */
+function onSave(row: UserRolesRow): void {
+  try {
+    row.user = saveRoles(row.user.id, row.roles.split(","));
+    row.roles = row.user.roles.join(", ");
+    row.saved = true;
+    row.error = "";
+  } catch (err: any) {
+    row.saved = false;
+    row.error = err.message || "The roles were not saved.";
+  }
+}
+
+/**
+ * The whole content of the users page: a heading, and every user with a box
+ * to edit their roles, as role names separated by commas. Saving calls the
+ * package's `saveRoles`, which the app's `authorize` hook guards. Its
+ * attributes are what `usersPage(req)` returns.
+ */
+<UsersView (
+  users: User[],
+  private rows: UserRolesRow[] = toRows(users),
+)>
+  <section class="identity-users-view stack is-xl">
+    <header class="stack is-xs">
+      <p class="eyebrow">Identity</p>
+      <h1>Users</h1>
+    </header>
+
+    <Table label="Users" class="identity-user-list">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Name</TableHead>
+          <TableHead>Email</TableHead>
+          <TableHead>Roles</TableHead>
+          <TableHead></TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr e:for={row of rows}>
+          <TableCell>
+            {row.user.name}
+            <Badge variant="neutral" e:if={row.user.disabledAt}>Disabled</Badge>
+          </TableCell>
+          <TableCell class="identity-user-email">{row.user.email}</TableCell>
+          <TableCell>
+            <Input value={row.roles} size="sm" aria-label={`Roles of ${row.user.email}`} placeholder="employee, finance" />
+            <p class="identity-user-error" role="alert" e:if={row.error}>{row.error}</p>
+          </TableCell>
+          <TableCell align="end">
+            <span class="identity-user-saved" e:if={row.saved}>Saved</span>
+            <Button size="sm" onclick={() => onSave(row)}>Save</Button>
+          </TableCell>
+        </tr>
+      </tbody>
+    </table>
+    </Table>
+  </section>
+</UsersView>
