@@ -1,4 +1,4 @@
-import { AuthError, ForbiddenError, Request, db, equal, session, test, throws } from "@elements/app";
+import { AuthError, ForbiddenError, Request, Response, db, equal, session, test, throws } from "@elements/app";
 import { configure } from "./configure";
 import { IdentityAction, User } from "./models";
 import {
@@ -13,10 +13,9 @@ import {
   signIn,
   signOut,
 } from "./services";
-import { usersPage } from "./pages";
 import { saveRoles } from "./rpc";
-import UsersPage from "./pages/users/template";
-import { UsersView } from "./templates/users-view";
+import load from "./pages/users";
+import { Users } from "./pages/users/template";
 import { UserMenu } from "./templates/user-menu";
 
 /* An email no other test file uses, so two files never wait on one row. */
@@ -149,7 +148,7 @@ test("identity", () => {
     signIn(user.id);
 
     equal(findUser(user.id)?.name, "seen by the hook");
-    equal(throws(() => usersPage({} as Request)).message, "the authorize hook ran");
+    equal(throws(() => load({} as Request, {} as Response)).message, "the authorize hook ran");
 
     configure();
   });
@@ -217,25 +216,23 @@ test("identity", () => {
 
   test("the users page lists each user with their roles", () => {
     const user = makeUser("frances", ["employee", "finance"]);
-    const page = new UsersPage({ users: [user] }).toHtml();
-    const view = new UsersView({ users: [user] }).toHtml();
+    const page = new Users({ data: { title: "Users", users: [user] } }).toHtml();
 
     equal(page.includes(user.email), true);
     equal(page.includes("employee, finance"), true);
-    equal(view.includes(user.email), true);
-    equal(view.includes("<html"), false);
+    equal(page.includes("<html"), false);
   });
 
-  test("usersPage refuses without an authorize hook and returns every user with one", () => {
+  test("the users page refuses without an authorize hook and returns every user with one", () => {
     const user = makeUser("radia");
     const req = {} as Request;
 
     configure();
-    throws(() => usersPage(req));
+    throws(() => load(req, {} as Response));
 
     configure({}, { authorize: () => {} });
 
-    const data = usersPage(req);
+    const data = load(req, {} as Response);
 
     configure();
 
@@ -251,12 +248,12 @@ test("identity", () => {
     equal(findUser(user.id)?.roles, ["employee"]);
   });
 
-  test("a hook that refuses IdentityAction.ReadUsers refuses usersPage and allows saveRoles", () => {
+  test("a hook that refuses IdentityAction.ReadUsers refuses the users page and allows saveRoles", () => {
     const user = makeUser("jean", ["employee"]);
 
     configure({}, { authorize: refuse(IdentityAction.ReadUsers) });
 
-    equal(throws(() => usersPage({} as Request)).message, "refused");
+    equal(throws(() => load({} as Request, {} as Response)).message, "refused");
 
     const saved = saveRoles(user.id, ["finance"]);
 
@@ -265,14 +262,14 @@ test("identity", () => {
     equal(saved.roles, ["finance"]);
   });
 
-  test("a hook that refuses IdentityAction.ManageRoles refuses saveRoles and allows usersPage", () => {
+  test("a hook that refuses IdentityAction.ManageRoles refuses saveRoles and allows the users page", () => {
     const user = makeUser("karen", ["employee"]);
 
     configure({}, { authorize: refuse(IdentityAction.ManageRoles) });
 
     equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
 
-    const data = usersPage({} as Request);
+    const data = load({} as Request, {} as Response);
 
     configure();
 

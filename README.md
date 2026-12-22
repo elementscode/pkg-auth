@@ -53,8 +53,8 @@ with its action as its first statement.
 
 | Action | Allows | Functions that pass it |
 |---|---|---|
-| `IdentityAction.ReadUsers` | Open the users page and read every user with their roles. | `usersPage` |
-| `IdentityAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `UsersView` calls |
+| `IdentityAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
+| `IdentityAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
 
 `signOutNow`, the `@rpc` function the sign out button of `UserMenu` calls,
 ends only the caller's own session and does not call `authorize`.
@@ -75,18 +75,25 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
-| `usersPage(req): UsersViewData` | The data of the users page. Calls `authorize` with `IdentityAction.ReadUsers`. |
 
-`@elements/identity/models` exports `User`, `NewUser`, `UsersViewData`,
+`@elements/identity/models` exports `User`, `NewUser`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
 
 ## Pages and templates
 
-| Route | View | Page function |
-|---|---|---|
-| `<path>/users` | `UsersView` from `@elements/identity/templates/users-view` | `usersPage(req)` |
+The package has no `<html>` page and no router. Each page is a folder with a
+`load` function and a template, and the app routes it from a page of its own.
 
-`UsersView` lists every user with a box to edit their roles, as role names
+| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
+|---|---|---|---|---|
+| `pages/users` | `<Users>` | `UsersData` | `<path>/users` | `authorize(IdentityAction.ReadUsers)` |
+
+`load(req, res)` is the default export of `@elements/identity/pages/users`,
+and `UsersData` is exported from the same file. `<Users>` is exported from
+`@elements/identity/pages/users/template` and takes one attribute, `data`.
+`UsersData` has a `title` for the app's `<title>`.
+
+`<Users>` lists every user with a box to edit their roles, as role names
 separated by commas. Saving calls the package's `saveRoles` RPC function,
 which calls `authorize` first with `IdentityAction.ManageRoles`.
 
@@ -94,14 +101,13 @@ which calls `authorize` first with `IdentityAction.ManageRoles`.
 and a sign out button. It takes one attribute, `user: User | undefined`, and
 renders nothing without a user.
 
-## index.ts
+## The app's files
 
 The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests. The routes go in `index.ts`.
+worker and tests.
 
 ```ts
 import * as identity from "@elements/identity";
-import { router as identityRouter } from "@elements/identity/router";
 
 identity.configure(config.identity, {
   authorize: (action) => {
@@ -116,23 +122,48 @@ identity.configure(config.identity, {
     }
   },
 });
-
-app.route("/account/users/*", identityRouter);
 ```
 
-The mount is `<path>/users/*`. A mounted router answers every address under
-its mount, so this line goes before a wider mount such as
-`app.route("/account/*", passwordRouter)`.
-
-To show the users page in the app's own layout, write a page that renders
-the view with the page function's data:
+The users page is a page of the app, in the app's own layout:
 
 ```ts
-return new html({ view: identity.usersPage(req) });
+// app/pages/account/users/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/identity/pages/users";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    data: load(req, res),
+  });
+}
 ```
 
 ```ehtml
-<UsersView {...view} />
+// app/pages/account/users/template.ehtml
+import type { UsersData } from "@elements/identity/pages/users";
+import { Users } from "@elements/identity/pages/users/template";
+
+<html lang="en" (
+  data: UsersData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <main class="container">
+      <Users {data} />
+    </main>
+  </body>
+</html>
+```
+
+The route goes in `index.ts`:
+
+```ts
+import users from "#app/pages/account/users";
+
+app.route("/account/users", users);
 ```
 
 `config.jsoc`:

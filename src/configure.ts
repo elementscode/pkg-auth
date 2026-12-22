@@ -5,7 +5,7 @@ import { IdentityAction, User } from "./models";
  * Plain values from the app's config.jsoc, passed as `config.identity`.
  */
 export interface IdentityOptions {
-  /** The path the app mounts `router` at. Links in the pages start with it. */
+  /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
   /** Where a person who is not signed in is sent, and where sign out leads. */

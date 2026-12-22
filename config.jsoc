@@ -23,12 +23,8 @@
         default: "./src/models.ts",
       },
       "./templates/*": "./src/templates/*/index.ehtml",
-
-      // The router is not exported from "." because @elements/password and
-      // @elements/two-factor import "." from code their templates reach, and
-      // the build then reports 230013 for the users page. See "identity" in
-      // elements/notes/2026-12-22-package-system-issues.md.
-      "./router": "./src/router.ts",
+      "./pages/*": "./src/pages/*/index.ts",
+      "./pages/*/template": "./src/pages/*/template.ehtml",
     },
   },
 

@@ -31,11 +31,6 @@ export interface NewUser {
   roles?: string[];
 }
 
-/** The attributes of UsersView, returned by usersPage. */
-export interface UsersViewData {
-  users: User[];
-}
-
 /** An email address as it is stored and looked up: trimmed and lowercased. */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
