@@ -91,14 +91,14 @@ test("identity", () => {
     });
   });
 
-  test("setRoles gives the current session the new roles when the user is signed in", () => {
+  test("setRoles applies to the signed-in user on the next call, with no new sign in", () => {
     const user = makeUser("margaret", ["employee"]);
 
     signIn(user.id);
     setRoles(user.id, ["employee", "finance"]);
 
-    equal(session.get("userId"), user.id);
-    equal(session.get("roles"), ["employee", "finance"]);
+    equal(session.userId(), user.id);
+    equal(currentUser()?.roles, ["employee", "finance"]);
     equal(requireRoles(["finance"]).id, user.id);
   });
 
@@ -111,7 +111,7 @@ test("identity", () => {
     equal(err.statusCode, 401);
   });
 
-  test("signIn starts a session with the user id and roles, then calls onSignIn", () => {
+  test("signIn starts a session for the user id, then calls onSignIn", () => {
     const user = makeUser("ken", ["employee"]);
     const seen: string[] = [];
 
@@ -119,8 +119,8 @@ test("identity", () => {
     signIn(user.id);
     configure();
 
-    equal(session.get("userId"), user.id);
-    equal(session.get("roles"), ["employee"]);
+    equal(session.userId(), user.id);
+    equal(currentUser()?.roles, ["employee"]);
     equal(currentUser()?.id, user.id);
     equal(requireUser().id, user.id);
     equal(seen, [user.id]);

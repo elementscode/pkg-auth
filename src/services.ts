@@ -1,4 +1,3 @@
-/// <reference path="./types/session.d.ts" />
 import { AuthError, ForbiddenError, ValidationError, db, session } from "@elements/app";
 import { reportSignIn, reportSignOut } from "./configure";
 import { NewUser, User, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
@@ -96,10 +95,9 @@ export function listUsers(): User[] {
 }
 
 /**
- * Replaces the roles of a user and returns the user. A session holds the
- * roles the user had at sign in, so the user's sessions on other devices are
- * ended, and they sign in again with the new roles. When the user is the one
- * signed in to the current session, that session takes the new roles.
+ * Replaces the roles of a user and returns the user. The session holds only
+ * the user's id, and the roles are read from the user's row on every call,
+ * so the new roles apply on the user's next request on every device.
  *
  * @server
  */
@@ -119,19 +117,6 @@ export function setRoles(userId: string, roles: string[]): User {
         disabledAt
     `.firstOrThrow("No user has this id.");
 
-    const currentId = session.id();
-    const current = session.get("userId") === user.id;
-
-    for (const row of session.findActiveSessions("userId", user.id)) {
-      if (row.id !== currentId) {
-        session.revoke(row.token);
-      }
-    }
-
-    if (current) {
-      session.login({ userId: user.id, roles: user.roles });
-    }
-
     return user;
   });
 }
@@ -143,13 +128,11 @@ export function setRoles(userId: string, roles: string[]): User {
  * @server
  */
 export function currentUser(): User | undefined {
-  const userId = session.get("userId");
-
-  if (!userId) {
+  if (!session.isLoggedIn()) {
     return undefined;
   }
 
-  const user = findUser(userId);
+  const user = findUser(session.userId());
 
   if (!user || user.disabledAt) {
     return undefined;
@@ -177,16 +160,15 @@ export function requireUser(): User {
 /**
  * The signed-in user, who must have every role named. Throws an AuthError,
  * status 401, when nobody is signed in, and a ForbiddenError, status 403,
- * when the user lacks one of the roles. The roles are read from the session,
- * and from the user's row when the session has none.
+ * when the user lacks one of the roles. The roles are read from the user's
+ * row on every call, so a role that was removed is refused on the next
+ * request.
  *
  * @server
  */
 export function requireRoles(roles: string[]): User {
   const user = requireUser();
-  const held = session.get("roles") ?? user.roles;
-
-  if (!hasEveryRole(held, roles)) {
+  if (!hasEveryRole(user.roles, roles)) {
     throw new ForbiddenError("You do not have access to this.");
   }
 
@@ -208,7 +190,7 @@ export function signIn(userId: string): User {
   }
 
   return db.tx(() => {
-    session.login({ userId: user.id, roles: user.roles });
+    session.login(user.id);
 
     reportSignIn(user);
 
