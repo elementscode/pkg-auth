@@ -116,6 +116,34 @@ test("identity", () => {
     equal(seen, [user.id]);
   });
 
+  test("a hook that queries the database is awaited, and its throw refuses the sign in", () => {
+    const user = makeUser("leslie");
+
+    configure({}, {
+      onSignIn: (signedIn) => {
+        db.query`
+          update identity.users
+          set name = 'seen by the hook'
+          where id = ${signedIn.id}
+        `;
+      },
+      authorize: () => {
+        if (db.query`select 1 from identity.users where id = ${user.id}`.empty()) {
+          throw new ForbiddenError("no");
+        }
+
+        throw new ForbiddenError("the authorize hook ran");
+      },
+    });
+
+    signIn(user.id);
+
+    equal(findUser(user.id)?.name, "seen by the hook");
+    equal(throws(() => usersPage({} as Request)).message, "the authorize hook ran");
+
+    configure();
+  });
+
   test("signIn refuses a disabled user and a missing user", () => {
     const user = makeUser("dennis");
 

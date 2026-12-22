@@ -20,17 +20,17 @@ export interface IdentityHooks {
    * Called after a session is started for the user, inside the same
    * `db.tx()`. A throw refuses the sign in.
    */
-  onSignIn?: (user: User) => void;
+  onSignIn?: (user: User) => unknown;
 
   /** Called before the session of the user is ended, inside one `db.tx()`. */
-  onSignOut?: (user: User) => void;
+  onSignOut?: (user: User) => unknown;
 
   /**
    * Decides whether the current session may use identity's own pages, the
    * user list and the role editor. It throws to refuse. With no `authorize`
    * passed, they refuse.
    */
-  authorize?: () => void;
+  authorize?: () => unknown;
 }
 
 const DEFAULTS: Required<IdentityOptions> = {
@@ -58,20 +58,62 @@ export function identityOptions(): Required<IdentityOptions> {
   return options;
 }
 
-/** @server */
-export function identityHooks(): IdentityHooks {
-  return hooks;
-}
+/*
+ * A hook the app passes can query the database, and the build then makes it
+ * async. Each hook is called through a function with a `@redirect` build tag
+ * that names its async version, so the build awaits the call here and in
+ * every caller, and the callers stay written as plain calls.
+ */
 
 /**
  * Throws unless the app's `authorize` hook allows the current session.
  *
  * @server
+ * @redirect to=authorizeAsync
  */
 export function authorize(): void {
+  throw new Error("@elements/identity: authorize() is called through authorizeAsync().");
+}
+
+/** @server */
+export async function authorizeAsync(): Promise<void> {
   if (!hooks.authorize) {
     throw new Error("@elements/identity: pass an authorize function to identity.configure() to allow access.");
   }
 
-  hooks.authorize();
+  await hooks.authorize();
+}
+
+/**
+ * Calls the app's `onSignIn` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportSignInAsync
+ */
+export function reportSignIn(user: User): void {
+  throw new Error("@elements/identity: reportSignIn() is called through reportSignInAsync().");
+}
+
+/** @server */
+export async function reportSignInAsync(user: User): Promise<void> {
+  if (hooks.onSignIn) {
+    await hooks.onSignIn(user);
+  }
+}
+
+/**
+ * Calls the app's `onSignOut` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportSignOutAsync
+ */
+export function reportSignOut(user: User): void {
+  throw new Error("@elements/identity: reportSignOut() is called through reportSignOutAsync().");
+}
+
+/** @server */
+export async function reportSignOutAsync(user: User): Promise<void> {
+  if (hooks.onSignOut) {
+    await hooks.onSignOut(user);
+  }
 }

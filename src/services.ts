@@ -1,6 +1,6 @@
 /// <reference path="./types/session.d.ts" />
 import { AuthError, ForbiddenError, ValidationError, db, session } from "@elements/app";
-import { identityHooks } from "./configure";
+import { reportSignIn, reportSignOut } from "./configure";
 import { NewUser, User, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
 
 /**
@@ -207,7 +207,7 @@ export function signIn(userId: string): User {
   return db.tx(() => {
     session.login({ userId: user.id, roles: user.roles });
 
-    identityHooks().onSignIn?.(user);
+    reportSignIn(user);
 
     return user;
   });
@@ -224,7 +224,7 @@ export function signOut(): void {
 
   db.tx(() => {
     if (user) {
-      identityHooks().onSignOut?.(user);
+      reportSignOut(user);
     }
 
     session.logout();
