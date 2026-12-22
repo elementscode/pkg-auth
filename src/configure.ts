@@ -1,5 +1,5 @@
 import { ForbiddenError } from "@elements/app";
-import { User } from "./models";
+import { IdentityAction, User } from "./models";
 
 /**
  * Plain values from the app's config.jsoc, passed as `config.identity`.
@@ -27,11 +27,11 @@ export interface IdentityHooks {
   onSignOut?: (user: User) => unknown;
 
   /**
-   * Decides whether the current session may use identity's own pages, the
-   * user list and the role editor. It throws to refuse. With no `authorize`
-   * passed, they refuse.
+   * Decides whether the current session may take an action in identity's
+   * own pages, the user list and the role editor. It is given the action and
+   * throws to refuse. With no `authorize` passed, they refuse.
    */
-  authorize?: () => unknown;
+  authorize?: (action: IdentityAction) => unknown;
 }
 
 const DEFAULTS: Required<IdentityOptions> = {
@@ -67,22 +67,23 @@ export function identityOptions(): Required<IdentityOptions> {
  */
 
 /**
- * Throws unless the app's `authorize` hook allows the current session.
+ * Throws unless the app's `authorize` hook allows the current session to
+ * take the action.
  *
  * @server
  * @redirect to=authorizeAsync
  */
-export function authorize(): void {
+export function authorize(action: IdentityAction): void {
   throw new Error("@elements/identity: authorize() is called through authorizeAsync().");
 }
 
 /** @server */
-export async function authorizeAsync(): Promise<void> {
+export async function authorizeAsync(action: IdentityAction): Promise<void> {
   if (!hooks.authorize) {
     throw new ForbiddenError("@elements/identity: pass an authorize function to identity.configure() to allow access.");
   }
 
-  await hooks.authorize();
+  await hooks.authorize(action);
 }
 
 /**

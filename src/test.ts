@@ -1,6 +1,6 @@
 import { AuthError, ForbiddenError, Request, db, equal, session, test, throws } from "@elements/app";
 import { configure } from "./configure";
-import { User } from "./models";
+import { IdentityAction, User } from "./models";
 import {
   createUser,
   currentUser,
@@ -14,6 +14,7 @@ import {
   signOut,
 } from "./services";
 import { usersPage } from "./pages";
+import { saveRoles } from "./rpc";
 import UsersPage from "./pages/users/template";
 import { UsersView } from "./templates/users-view";
 import { UserMenu } from "./templates/user-menu";
@@ -25,6 +26,15 @@ function uniqueEmail(name: string): string {
 
 function makeUser(name: string, roles: string[] = []): User {
   return createUser({ email: uniqueEmail(name), name, roles });
+}
+
+/** An authorize hook that throws for one action and allows the others. */
+function refuse(action: IdentityAction): (asked: IdentityAction) => void {
+  return (asked) => {
+    if (asked === action) {
+      throw new ForbiddenError("refused");
+    }
+  };
 }
 
 test("identity", () => {
@@ -229,6 +239,44 @@ test("identity", () => {
 
     configure();
 
+    equal(data.users.some((each) => each.id === user.id), true);
+  });
+
+  test("saveRoles refuses without an authorize hook", () => {
+    const user = makeUser("frances", ["employee"]);
+
+    configure();
+    throws(() => saveRoles(user.id, ["owner"]));
+
+    equal(findUser(user.id)?.roles, ["employee"]);
+  });
+
+  test("a hook that refuses IdentityAction.ReadUsers refuses usersPage and allows saveRoles", () => {
+    const user = makeUser("jean", ["employee"]);
+
+    configure({}, { authorize: refuse(IdentityAction.ReadUsers) });
+
+    equal(throws(() => usersPage({} as Request)).message, "refused");
+
+    const saved = saveRoles(user.id, ["finance"]);
+
+    configure();
+
+    equal(saved.roles, ["finance"]);
+  });
+
+  test("a hook that refuses IdentityAction.ManageRoles refuses saveRoles and allows usersPage", () => {
+    const user = makeUser("karen", ["employee"]);
+
+    configure({}, { authorize: refuse(IdentityAction.ManageRoles) });
+
+    equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
+
+    const data = usersPage({} as Request);
+
+    configure();
+
+    equal(findUser(user.id)?.roles, ["employee"]);
     equal(data.users.some((each) => each.id === user.id), true);
   });
 

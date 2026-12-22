@@ -53,9 +53,23 @@ configure(opts?: IdentityOptions, hooks?: IdentityHooks): void
 |---|---|---|
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
-| `authorize` | `() => unknown` | Decides who may open the users page and save roles. It throws to refuse. Without it both refuse. |
+| `authorize` | `(action: IdentityAction) => unknown` | Decides who may open the users page and save roles. It is given the action and throws to refuse. Without it both throw a `ForbiddenError`. |
 
 A hook may query the database. The package awaits each hook.
+
+## Actions
+
+`IdentityAction` is an enum exported from `@elements/identity` and from
+`@elements/identity/models`. Each function below calls the `authorize` hook
+with its action as its first statement.
+
+| Action | Allows | Functions that pass it |
+|---|---|---|
+| `IdentityAction.ReadUsers` | Open the users page and read every user with their roles. | `usersPage` |
+| `IdentityAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `UsersView` calls |
+
+`signOutNow`, the `@rpc` function the sign out button of `UserMenu` calls,
+ends only the caller's own session and does not call `authorize`.
 
 ## Functions
 
@@ -73,7 +87,7 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. Roles are read from the session, and from the user's row when the session has none. |
 | `signIn(userId): User` | Calls `session.login({ userId, roles })`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
-| `usersPage(req): UsersViewData` | The data of the users page. Calls `authorize`. |
+| `usersPage(req): UsersViewData` | The data of the users page. Calls `authorize` with `IdentityAction.ReadUsers`. |
 
 `@elements/identity/models` exports `User`, `NewUser`, `UsersViewData`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
@@ -86,7 +100,7 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 
 `UsersView` lists every user with a box to edit their roles, as role names
 separated by commas. Saving calls the package's `saveRoles` RPC function,
-which calls `authorize` first.
+which calls `authorize` first with `IdentityAction.ManageRoles`.
 
 `UserMenu` from `@elements/identity/templates/user-menu` shows the user's name
 and a sign out button. It takes one attribute, `user: User | undefined`, and
@@ -99,8 +113,16 @@ import * as identity from "@elements/identity";
 import { router as identityRouter } from "@elements/identity/router";
 
 identity.configure(config.identity, {
-  authorize: () => {
-    identity.requireRoles(["owner"]);
+  authorize: (action) => {
+    switch (action) {
+      case identity.IdentityAction.ReadUsers:
+        identity.requireRoles(["admin"]);
+        break;
+
+      case identity.IdentityAction.ManageRoles:
+        identity.requireRoles(["owner"]);
+        break;
+    }
   },
 });
 

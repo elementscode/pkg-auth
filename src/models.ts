@@ -1,3 +1,12 @@
+/** What a person can do in identity's own pages. The app's authorize hook is given one. */
+export enum IdentityAction {
+  /** Open the users page and read every user with their roles. */
+  ReadUsers,
+
+  /** Replace the roles of a user. */
+  ManageRoles,
+}
+
 /** A row of identity.users. */
 export interface User {
   id: string;
