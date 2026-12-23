@@ -6,7 +6,7 @@ is (`@elements/auth-password`, `@elements/auth-two-factor`) and then call `signI
 
 ## Integration
 
-The examples are copied from the reference app `apps/services`, except where
+The examples are copied from the scaffold `apps/services`, except where
 a line says otherwise.
 
 ### Install
@@ -15,7 +15,7 @@ a line says otherwise.
 elements install @elements/auth
 ```
 
-### Config
+### Config Keys
 
 The package reads one section of the app's `config.jsoc`. Every key has a
 default and works in development and in production as written here. No key
@@ -113,44 +113,6 @@ The menu entry, in the form of the menu list in
 { page: "users", label: "Users", href: "/b/users", icon: "user-plus", audience: "owner" },
 ```
 
-### Middleware
-
-The app sends a person who is not signed in to the sign-in page with one
-middleware in `index.ts`. `isPublic`, `isBusiness` and `rememberDestination`
-are functions of `apps/services` in `app/shared/routes.ts`.
-
-```ts index.ts
-import { App, redirect, session } from "@elements/app";
-import config from "#config";
-import { requireStaff } from "#app/shared/guard";
-import { isBusiness, isPublic, rememberDestination } from "#app/shared/routes";
-
-const app = new App();
-
-app.use((req, res, next) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-
-  if (isPublic(url.pathname)) {
-    next();
-
-    return;
-  }
-
-  if (!session.isLoggedIn()) {
-    rememberDestination(res, url.pathname + url.search);
-    redirect(config.auth.signInPath);
-
-    return;
-  }
-
-  if (isBusiness(url.pathname)) {
-    requireStaff();
-  }
-
-  next();
-});
-```
-
 ### Hooks
 
 `authorize` decides who may open the users page and save roles. The package
@@ -202,7 +164,7 @@ currentUserId: () => auth.currentUser()?.id ?? null,
 ```
 
 `onSignIn` is called after the session starts, and a throw refuses the sign
-in. `onSignOut` is called before the session ends. No reference app passes
+in. `onSignOut` is called before the session ends. No scaffold passes
 them. This example is compiled and run by the package's test
 `src/readme.test.ts`:
 
@@ -225,6 +187,44 @@ auth.configure(config.auth, {
 `@elements/auth-password` adds the sign-in, sign-up and reset pages, and
 `@elements/auth-two-factor` adds a code from an authenticator app. Both call
 `signIn` of this package.
+
+### Middleware
+
+The app sends a person who is not signed in to the sign-in page with one
+middleware in `index.ts`. `isPublic`, `isBusiness` and `rememberDestination`
+are functions of `apps/services` in `app/shared/routes.ts`.
+
+```ts index.ts
+import { App, redirect, session } from "@elements/app";
+import config from "#config";
+import { requireStaff } from "#app/shared/guard";
+import { isBusiness, isPublic, rememberDestination } from "#app/shared/routes";
+
+const app = new App();
+
+app.use((req, res, next) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+
+  if (isPublic(url.pathname)) {
+    next();
+
+    return;
+  }
+
+  if (!session.isLoggedIn()) {
+    rememberDestination(res, url.pathname + url.search);
+    redirect(config.auth.signInPath);
+
+    return;
+  }
+
+  if (isBusiness(url.pathname)) {
+    requireStaff();
+  }
+
+  next();
+});
+```
 
 ## Tables
 
