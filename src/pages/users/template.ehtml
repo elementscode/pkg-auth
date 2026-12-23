@@ -1,6 +1,7 @@
 import "./style.css";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
+import { Pagination } from "@elements/ui/pagination";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { TagsInput } from "@elements/ui/tags-input";
 import { User } from "../../models";
@@ -90,5 +91,8 @@ function onSave(row: UserRolesRow, offered: string[]): void {
       </tbody>
     </table>
     </Table>
+
+    <Pagination e:if={data.pages > 1} page={data.page} total={data.pages}
+                href={(page: number) => `${data.path}/users?page=${page}`} />
   </section>
 </Users>

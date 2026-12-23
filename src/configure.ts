@@ -8,8 +8,17 @@ export interface IdentityOptions {
   /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
-  /** Where a person who is not signed in is sent, and where sign out leads. */
+  /**
+   * The path of the app's sign-in page. A package that proves who a person
+   * is links to it, and sends a person there after sign out.
+   */
   signInPath?: string;
+
+  /**
+   * Where a person is sent after signing in. Every package that finishes a
+   * sign in, with a password or with a code, reads this one value.
+   */
+  afterSignIn?: string;
 }
 
 /**
@@ -38,6 +47,7 @@ export interface IdentityHooks {
 const DEFAULTS: Required<IdentityOptions> = {
   path: "/account",
   signInPath: "/account/sign-in",
+  afterSignIn: "/",
 };
 
 let options: Required<IdentityOptions> = DEFAULTS;

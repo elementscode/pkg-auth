@@ -28,6 +28,21 @@ export interface User {
   disabledAt: Date | null;
 }
 
+/** One page of the users list. */
+export interface UsersPage {
+  /** The users of this page, oldest first. */
+  users: User[];
+
+  /** The count of every user. */
+  total: number;
+
+  /** The page shown, from 1. */
+  page: number;
+
+  /** How many pages there are, at least 1. */
+  pages: number;
+}
+
 /** A user to create. */
 export interface NewUser {
   email: string;

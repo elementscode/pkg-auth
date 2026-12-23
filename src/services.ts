@@ -1,6 +1,6 @@
-import { AuthError, ForbiddenError, NotFoundError, ValidationError, db, session } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, ValidationError, db, session, sql } from "@elements/app";
 import { reportSignIn, reportSignOut } from "./configure";
-import { NewUser, User, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
+import { NewUser, User, UsersPage, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
 
 /*
  * Makes the roles of a user exactly the names given. A name that is not a
@@ -73,26 +73,32 @@ export function createUser(user: NewUser): User {
 }
 
 /*
- * Each select below reads a user with the names of the roles they hold, in
- * name order, joined from identity.userRoles and identity.roles.
+ * The columns of a user, read from identity.users as `u`, with the names of
+ * the roles they hold, in name order, joined from identity.userRoles and
+ * identity.roles.
  */
+const USER = sql`
+  u.id,
+  u.createdAt,
+  u.updatedAt,
+  u.email,
+  u.name,
+  coalesce((
+    select array_agg(r.name order by r.name)
+    from identity.userRoles ur
+    join identity.roles r on r.id = ur.roleId
+    where ur.userId = u.id
+  ), '{}'::text[]) as roles,
+  u.disabledAt
+`;
+
+/* How many users one page of the users list holds. */
+const USERS_PAGE_SIZE = 50;
 
 /** @server */
 export function findUser(id: string): User | undefined {
   return db.query<User>`
-    select
-      u.id,
-      u.createdAt,
-      u.updatedAt,
-      u.email,
-      u.name,
-      coalesce((
-        select array_agg(r.name order by r.name)
-        from identity.userRoles ur
-        join identity.roles r on r.id = ur.roleId
-        where ur.userId = u.id
-      ), '{}'::text[]) as roles,
-      u.disabledAt
+    select ${USER}
     from identity.users u
     where u.id = ${id}
   `.first() ?? undefined;
@@ -111,19 +117,7 @@ function findUserOrThrow(id: string): User {
 /** @server */
 export function findUserByEmail(email: string): User | undefined {
   return db.query<User>`
-    select
-      u.id,
-      u.createdAt,
-      u.updatedAt,
-      u.email,
-      u.name,
-      coalesce((
-        select array_agg(r.name order by r.name)
-        from identity.userRoles ur
-        join identity.roles r on r.id = ur.roleId
-        where ur.userId = u.id
-      ), '{}'::text[]) as roles,
-      u.disabledAt
+    select ${USER}
     from identity.users u
     where u.email = ${normalizeEmail(email)}
   `.first() ?? undefined;
@@ -136,22 +130,51 @@ export function findUserByEmail(email: string): User | undefined {
  */
 export function listUsers(): User[] {
   return db.query<User>`
-    select
-      u.id,
-      u.createdAt,
-      u.updatedAt,
-      u.email,
-      u.name,
-      coalesce((
-        select array_agg(r.name order by r.name)
-        from identity.userRoles ur
-        join identity.roles r on r.id = ur.roleId
-        where ur.userId = u.id
-      ), '{}'::text[]) as roles,
-      u.disabledAt
+    select ${USER}
     from identity.users u
     order by u.createdAt, u.id
   `.all();
+}
+
+/**
+ * One page of the users, oldest first, fifty to a page, with the count of
+ * every user. A page past the last one is the last one.
+ *
+ * @server
+ */
+export function listUsersPage(page: number = 1): UsersPage {
+  const total = db.query<{ count: number }>`
+    select count(*)::int as count
+    from identity.users
+  `.firstOrThrow("count returned no row").count;
+
+  const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
+  const shown = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+
+  const users = db.query<User>`
+    select ${USER}
+    from identity.users u
+    order by u.createdAt, u.id
+    limit ${USERS_PAGE_SIZE}
+    offset ${(shown - 1) * USERS_PAGE_SIZE}
+  `.all();
+
+  return { users, total, page: shown, pages };
+}
+
+/**
+ * True when at least one user exists. It reads one row, so a sign-up page
+ * calls it on each load to find out whether the first user is still to be
+ * created.
+ *
+ * @server
+ */
+export function hasUsers(): boolean {
+  return !db.query`
+    select 1
+    from identity.users
+    limit 1
+  `.empty();
 }
 
 /**

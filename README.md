@@ -73,7 +73,10 @@ configure(opts?: IdentityOptions, hooks?: IdentityHooks): void
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `path` | `string` | `"/account"` | The path the users page is under: `<path>/users`. |
-| `signInPath` | `string` | `"/account/sign-in"` | Where `UserMenu` sends the browser after sign out. |
+| `signInPath` | `string` | `"/account/sign-in"` | The path of the app's sign-in page. `@elements/password` and `@elements/two-factor` link to it. |
+| `afterSignIn` | `string` | `"/"` | Where a person is sent after signing in. `@elements/password` and `@elements/two-factor` both read it, so an app sets it once. |
+
+`identityOptions()` returns the three values.
 
 | Hook | Type | Meaning |
 |---|---|---|
@@ -94,9 +97,6 @@ with its action as its first statement.
 | `IdentityAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
 | `IdentityAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
 
-`signOutNow`, the `@rpc` function the sign out button of `UserMenu` calls,
-ends only the caller's own session and does not call `authorize`.
-
 ## Functions
 
 All have the `@server` build tag. Import them from `@elements/identity`.
@@ -107,6 +107,8 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |
+| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page: `users`, `total`, `page` and `pages`. |
+| `hasUsers(): boolean` | True when at least one user exists. It reads one row. |
 | `listRoles(): string[]` | The name of every role, in name order. |
 | `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws a `NotFoundError` for an id that is not a user. Roles are read from the database on every call, so the new roles apply on the user's next request on every device. |
 | `currentUser(): User \| undefined` | The signed-in user. Undefined when nobody is signed in or the user is disabled. |
@@ -114,8 +116,11 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
+| `identityOptions(): Required<IdentityOptions>` | The options `configure` was given, with the defaults. |
+| `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
+| `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
 
-`@elements/identity/models` exports `User`, `NewUser`,
+`@elements/identity/models` exports `User`, `NewUser`, `UsersPage`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
 
 ## Pages and templates
@@ -130,18 +135,17 @@ The package has no `<html>` page and no router. Each page is a folder with a
 `load(req, res)` is the default export of `@elements/identity/pages/users`,
 and `UsersData` is exported from the same file. `<Users>` is exported from
 `@elements/identity/pages/users/template` and takes one attribute, `data`.
-`UsersData` has a `title` for the app's `<title>`, `users` from `listUsers()`
-and `roles` from `listRoles()`.
+`UsersData` has a `title` for the app's `<title>`, the `path` option, one
+page of `users` with `total`, `page` and `pages` from `listUsersPage()`, and
+`roles` from `listRoles()`. The page is the `page` value of the query, and
+the links to the other pages start with the `path` option:
+`<path>/users?page=2`.
 
-`<Users>` lists every user with a `TagsInput` from `@elements/ui` that holds
+`<Users>` lists the users of the page with a `TagsInput` from `@elements/ui` that holds
 the user's roles. The box suggests the roles in `data.roles` as the person
 types, and a name that is not a role yet can be typed and added. Saving
 creates the role. Saving calls the package's `saveRoles` RPC function,
 which calls `authorize` first with `IdentityAction.ManageRoles`.
-
-`UserMenu` from `@elements/identity/templates/user-menu` shows the user's name
-and a sign out button. It takes one attribute, `user: User | undefined`, and
-renders nothing without a user.
 
 ## The app's files
 
@@ -227,5 +231,6 @@ package: {
 identity: {
   path: "/account",
   signInPath: "/account/sign-in",
+  afterSignIn: "/",
 },
 ```

@@ -1,13 +1,15 @@
 import { AuthError, ForbiddenError, Request, Response, db, equal, session, test, throws } from "@elements/app";
-import { configure } from "./configure";
+import { configure, identityOptions } from "./configure";
 import { IdentityAction, User } from "./models";
 import {
   createUser,
   currentUser,
   findUser,
   findUserByEmail,
+  hasUsers,
   listRoles,
   listUsers,
+  listUsersPage,
   requireRoles,
   requireUser,
   setRoles,
@@ -17,7 +19,7 @@ import {
 import { saveRoles } from "./rpc";
 import load from "./pages/users";
 import { Users } from "./pages/users/template";
-import { UserMenu } from "./templates/user-menu";
+import { hashToken, newToken } from "./tokens";
 
 /* An email no other test file uses, so two files never wait on one row. */
 function uniqueEmail(name: string): string {
@@ -375,7 +377,16 @@ test("identity", () => {
 
   test("the users page lists each user with their roles", () => {
     const user = makeUser("frances", ["employee", "finance"]);
-    const page = new Users({ data: { title: "Users", users: [user], roles: ["admin", "employee", "finance"] } }).toHtml();
+    const data = {
+      title: "Users",
+      path: "/account",
+      users: [user],
+      total: 1,
+      page: 1,
+      pages: 1,
+      roles: ["admin", "employee", "finance"],
+    };
+    const page = new Users({ data }).toHtml();
 
     equal(page.includes(user.email), true);
     equal(page.includes("employee"), true);
@@ -438,11 +449,73 @@ test("identity", () => {
     equal(data.users.some((each) => each.id === user.id), true);
   });
 
-  test("the user menu shows the name of the user", () => {
-    const user = makeUser("john");
-    const menu = new UserMenu({ user }).toHtml();
+  test("hasUsers is true once a user exists", () => {
+    makeUser("john");
 
-    equal(menu.includes("john"), true);
-    equal(menu.includes("Sign out"), true);
+    equal(hasUsers(), true);
+  });
+
+  test("listUsersPage returns fifty users to a page, oldest first, with the count of every user", () => {
+    const before = listUsersPage().total;
+    const made: string[] = [];
+
+    for (let i = 0; i < 51; i++) {
+      made.push(makeUser(`paged${i}`).id);
+    }
+
+    const first = listUsersPage(1);
+    const last = listUsersPage(first.pages);
+
+    equal(first.total, before + 51);
+    equal(first.pages, Math.ceil((before + 51) / 50));
+    equal(first.users.length, 50);
+    equal(last.users[last.users.length - 1].id, made[50], "the newest user is the last row of the last page");
+
+    // A page before the first is the first, and a page past the last is the last.
+    equal(listUsersPage(0).page, 1);
+    equal(listUsersPage(first.pages + 5).page, first.pages);
+
+    // No user is on two pages.
+    const ids = new Set<string>();
+
+    for (let page = 1; page <= first.pages; page++) {
+      for (const user of listUsersPage(page).users) {
+        ids.add(user.id);
+      }
+    }
+
+    equal(ids.size, first.total);
+  });
+
+  test("the users page reads the page named in the query", () => {
+    for (let i = 0; i < 51; i++) {
+      makeUser(`query${i}`);
+    }
+
+    configure({ path: "/people" }, { authorize: () => true });
+
+    const second = load({ query: { page: "2" } } as unknown as Request, {} as Response);
+
+    configure();
+
+    equal(second.page, 2);
+    equal(second.path, "/people");
+    equal(second.users.length > 0, true);
+  });
+
+  test("newToken is different each time, and hashToken is the SHA-256 of the token in hex", () => {
+    equal(newToken() === newToken(), false);
+    equal(newToken().length, 43);
+    equal(hashToken("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  test("identityOptions returns the defaults, and what configure was given", () => {
+    configure();
+    equal(identityOptions(), { path: "/account", signInPath: "/account/sign-in", afterSignIn: "/" });
+
+    configure({ afterSignIn: "/home" });
+    equal(identityOptions().afterSignIn, "/home");
+
+    configure();
   });
 });
