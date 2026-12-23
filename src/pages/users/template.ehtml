@@ -62,10 +62,12 @@ function onSave(row: UserRolesRow, offered: string[]): void {
     <PageHeader title={data.title} />
 
     <TableFrame
+      id="auth-users-list"
+      class="auth-users-list"
       page={data.page}
       pageSize={data.pageSize}
       total={data.total}
-      href={(page: number) => `${data.path}/users?page=${page}`}
+      href={(page: number) => `${data.path}/users?page=${page}#auth-users-list`}
     >
       <Table label={data.title} class="auth-user-list">
         <table>
@@ -92,10 +94,10 @@ function onSave(row: UserRolesRow, offered: string[]): void {
                   aria-label={`Roles of ${row.user.email}`}
                   placeholder="Add a role"
                 />
-                <p class="auth-user-error" role="alert" e:if={row.error}>{row.error}</p>
+                <p class="auth-user-error" role="alert">{row.error}</p>
               </TableCell>
-              <TableCell align="end">
-                <span class="auth-user-saved" e:if={row.saved}>Saved</span>
+              <TableCell align="end" class="auth-user-actions">
+                <span class={["auth-user-saved", !row.saved && "is-waiting"]} role="status">Saved</span>
                 <Button size="sm" onclick={() => onSave(row, offered)}>Save</Button>
               </TableCell>
             </tr>

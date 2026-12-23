@@ -8,7 +8,30 @@
     color: var(--ink-soft);
   }
 
+  /* A page link opens the page at the list. */
+  .auth-users-list {
+    scroll-margin-block-start: var(--space-4);
+  }
+
+  /* "Saved" keeps its place in every row and is only shown in a row that
+     was saved, so a save never changes a column's width. */
+  .auth-user-actions {
+    white-space: nowrap;
+  }
+
+  .auth-user-saved {
+    margin-inline-end: var(--space-2);
+  }
+
+  .auth-user-saved.is-waiting {
+    visibility: hidden;
+  }
+
+  /* The line a refused save is explained on. It keeps its height while it
+     is empty, so a message never changes a row's height. */
   .auth-user-error {
+    min-block-size: 1lh;
+    margin: var(--space-1) 0 0;
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }
