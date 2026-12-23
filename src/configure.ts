@@ -85,21 +85,32 @@ export function identityOptions(): Required<IdentityOptions> {
  * thrown as it is.
  *
  * @server
- * @redirect to=authorizeAsync
  */
 export function authorize(action: IdentityAction): void {
-  throw new Error("@elements/identity: authorize() is called through authorizeAsync().");
-}
-
-/** @server */
-export async function authorizeAsync(action: IdentityAction): Promise<void> {
   if (!hooks.authorize) {
     throw new ForbiddenError("@elements/identity: pass an authorize function to identity.configure() to allow access.");
   }
 
-  if ((await hooks.authorize(action)) !== true) {
+  if (settle(hooks.authorize(action)) !== true) {
     throw new ForbiddenError("You do not have access to this.");
   }
+}
+
+/**
+ * The answer of a hook, waited for when the hook is async. The build awaits
+ * this call, so the function that calls it reads the answer and not a
+ * promise.
+ *
+ * @server
+ * @redirect to=settleAsync
+ */
+export function settle<T>(value: T | Promise<T>): T {
+  return value as T;
+}
+
+/** @server */
+export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
+  return await value;
 }
 
 /**
