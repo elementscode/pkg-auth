@@ -15,6 +15,9 @@ export interface UserRolesRow {
   roles: string[];
   saved: boolean;
   error: string;
+
+  /** True from a press on Save until the server answers. */
+  saving?: boolean;
 }
 
 export function toRows(users: User[]): UserRolesRow[] {
@@ -26,6 +29,12 @@ export function toRows(users: User[]): UserRolesRow[] {
  * becomes a role, so it is added to the roles every box offers.
  */
 function onSave(row: UserRolesRow, offered: string[]): void {
+  if (row.saving) {
+    return;
+  }
+
+  row.saving = true;
+
   try {
     row.user = saveRoles(row.user.id, row.roles);
     row.roles = [...row.user.roles];
@@ -43,6 +52,8 @@ function onSave(row: UserRolesRow, offered: string[]): void {
     row.saved = false;
     row.error = err.message || "The roles were not saved.";
   }
+
+  row.saving = false;
 }
 
 /**
@@ -98,7 +109,7 @@ function onSave(row: UserRolesRow, offered: string[]): void {
               </TableCell>
               <TableCell align="end" class="auth-user-actions">
                 <span class={["auth-user-saved", !row.saved && "is-waiting"]} role="status">Saved</span>
-                <Button size="sm" onclick={() => onSave(row, offered)}>Save</Button>
+                <Button size="sm" loading={row.saving === true} onclick={() => onSave(row, offered)}>Save</Button>
               </TableCell>
             </tr>
           </tbody>
