@@ -4,7 +4,7 @@ The users of an app, the functions that say who is signed in, and the
 checks a route or an `@rpc` function calls. Other packages prove who a person
 is (`@elements/auth-password`, `@elements/auth-two-factor`) and then call `signIn`.
 
-## Add to an App
+## Integration
 
 The examples are copied from the reference app `apps/services`, except where
 a line says otherwise.
@@ -15,7 +15,7 @@ a line says otherwise.
 elements install @elements/auth
 ```
 
-### Config Keys
+### Config
 
 The package reads one section of the app's `config.jsoc`. Every key has a
 default and works in development and in production as written here. No key
@@ -36,7 +36,7 @@ a person is sent to after signing in. `apps/services` sets it to
 `/account/continue`, a route of its own that sends staff to `/b` and a client
 to `/portal`.
 
-### The `configure` Call
+### Setup
 
 The call goes in `setup/packages.ts`, which the web server, the job worker
 and tests all run.
@@ -51,7 +51,7 @@ auth.configure(config.auth, {
 });
 ```
 
-### Routes and Menu Entries
+### Routes
 
 The package has one page, the users page. The app shows it from a page of its
 own, which holds `<html>` and the app's layout. `shellFor`, `Shell`,
@@ -104,12 +104,16 @@ import users from "#app/pages/users";
 app.route("/b/users", users);
 ```
 
+### Menu
+
 The menu entry, in the form of the menu list in
 `app/shared/templates/site-layout/index.ehtml`:
 
 ```ts app/shared/templates/site-layout/index.ehtml
 { page: "users", label: "Users", href: "/b/users", icon: "user-plus", audience: "owner" },
 ```
+
+### Middleware
 
 The app sends a person who is not signed in to the sign-in page with one
 middleware in `index.ts`. `isPublic`, `isBusiness` and `rememberDestination`
@@ -240,7 +244,7 @@ the roles the user holds, in name order.
 The package has no enum column. `AuthAction` is a TypeScript enum that is
 passed to the `authorize` hook and is not stored.
 
-## The Lock Rule
+## Lockout
 
 `auth.countFailure(failedCount, lastFailedAt, lockedUntil, maxFailures, lockMinutes)`
 is a Postgres function that `@elements/auth-password` and `@elements/auth-two-factor`
@@ -262,7 +266,7 @@ both packages. A caller checks the lock, checks the answer and stores the
 two values while it holds a lock on the row it counts in, so wrong answers
 sent at the same moment are counted one after the other.
 
-## The session
+## Session
 
 The session holds the id of the signed-in user and nothing else. `signIn`
 calls `session.login(user.id)`. The user's name and roles are read from
@@ -282,7 +286,7 @@ both.
 returns the name of every role. A role stays in `auth.roles` after the
 last user loses it.
 
-## configure
+## Configuration
 
 ```ts
 configure(opts?: AuthOptions, hooks?: AuthHooks): void
@@ -304,7 +308,7 @@ configure(opts?: AuthOptions, hooks?: AuthHooks): void
 
 A hook may query the database. The package awaits each hook.
 
-## Actions
+## Permissions
 
 `AuthAction` is an enum exported from `@elements/auth` and from
 `@elements/auth/models`. Each function below calls the `authorize` hook
@@ -315,7 +319,7 @@ with its action as its first statement.
 | `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
 | `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
 
-## Functions
+## API
 
 All have the `@server` build tag. Import them from `@elements/auth`.
 
@@ -341,11 +345,11 @@ All have the `@server` build tag. Import them from `@elements/auth`.
 `@elements/auth/models` exports `User`, `NewUser`, `UsersPage`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
 
-## Pages and templates
+## Pages
 
 The package has no `<html>` page and no router. Each page is a folder with a
 `load` function and a template, and the app routes it from a page of its own.
-"Add to an App" at the top of this page has the app's page and its route.
+"Integration" at the top of this page has the app's page and its route.
 
 | Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
 |---|---|---|---|---|
