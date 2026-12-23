@@ -1,8 +1,9 @@
 import "./style.css";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
-import { Pagination } from "@elements/ui/pagination";
+import { PageHeader } from "@elements/ui/page-header";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { TableFrame } from "@elements/ui/table-frame";
 import { TagsInput } from "@elements/ui/tags-input";
 import { User } from "../../models";
 import type { UsersData } from "./index";
@@ -45,54 +46,62 @@ function onSave(row: UserRolesRow, offered: string[]): void {
 }
 
 /**
- * The whole content of the users page: a heading, and every user with a box
- * to edit their roles. The box offers the roles that exist, and a name typed
- * into it becomes a new role when it is saved. Saving calls the package's
- * `saveRoles`, which the app's `authorize` hook guards. `data` is what the
- * page's `load` returns.
+ * The whole content of the users page: the page's header, and one page of
+ * the users in a table, each with a box to edit their roles. The box offers
+ * the roles that exist, and a name typed into it becomes a new role when it
+ * is saved. Saving calls the package's `saveRoles`, which the app's
+ * `authorize` hook guards. The links to the other pages of the list are
+ * under the table. `data` is what the page's `load` returns.
  */
 <Users (
   data: UsersData,
   private rows: UserRolesRow[] = toRows(data.users),
   private offered: string[] = [...data.roles],
 )>
-  <section class="identity-users stack is-xl">
-    <header class="stack is-xs">
-      <p class="eyebrow">Identity</p>
-      <h1>Users</h1>
-    </header>
+  <section class="auth-users stack is-lg">
+    <PageHeader title={data.title} />
 
-    <Table label="Users" class="identity-user-list">
-    <table>
-      <thead>
-        <tr>
-          <TableHead>Name</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Roles</TableHead>
-          <TableHead></TableHead>
-        </tr>
-      </thead>
-      <tbody>
-        <tr e:for={row of rows}>
-          <TableCell>
-            {row.user.name}
-            <Badge variant="neutral" e:if={row.user.disabledAt}>Disabled</Badge>
-          </TableCell>
-          <TableCell class="identity-user-email">{row.user.email}</TableCell>
-          <TableCell>
-            <TagsInput value={row.roles} suggestions={offered} blurBehavior="add" aria-label={`Roles of ${row.user.email}`} placeholder="Add a role" />
-            <p class="identity-user-error" role="alert" e:if={row.error}>{row.error}</p>
-          </TableCell>
-          <TableCell align="end">
-            <span class="identity-user-saved" e:if={row.saved}>Saved</span>
-            <Button size="sm" onclick={() => onSave(row, offered)}>Save</Button>
-          </TableCell>
-        </tr>
-      </tbody>
-    </table>
-    </Table>
-
-    <Pagination e:if={data.pages > 1} page={data.page} total={data.pages}
-                href={(page: number) => `${data.path}/users?page=${page}`} />
+    <TableFrame
+      page={data.page}
+      pageSize={data.pageSize}
+      total={data.total}
+      href={(page: number) => `${data.path}/users?page=${page}`}
+    >
+      <Table label={data.title} class="auth-user-list">
+        <table>
+          <thead>
+            <tr>
+              <TableHead>Name</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Roles</TableHead>
+              <TableHead></TableHead>
+            </tr>
+          </thead>
+          <tbody>
+            <tr e:for={row of rows}>
+              <TableCell>
+                {row.user.name}
+                <Badge variant="neutral" e:if={row.user.disabledAt}>Disabled</Badge>
+              </TableCell>
+              <TableCell class="auth-user-email">{row.user.email}</TableCell>
+              <TableCell>
+                <TagsInput
+                  value={row.roles}
+                  suggestions={offered}
+                  blurBehavior="add"
+                  aria-label={`Roles of ${row.user.email}`}
+                  placeholder="Add a role"
+                />
+                <p class="auth-user-error" role="alert" e:if={row.error}>{row.error}</p>
+              </TableCell>
+              <TableCell align="end">
+                <span class="auth-user-saved" e:if={row.saved}>Saved</span>
+                <Button size="sm" onclick={() => onSave(row, offered)}>Save</Button>
+              </TableCell>
+            </tr>
+          </tbody>
+        </table>
+      </Table>
+    </TableFrame>
   </section>
 </Users>

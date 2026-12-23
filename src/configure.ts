@@ -1,10 +1,10 @@
 import { ForbiddenError } from "@elements/app";
-import { IdentityAction, User } from "./models";
+import { AuthAction, User } from "./models";
 
 /**
- * Plain values from the app's config.jsoc, passed as `config.identity`.
+ * Plain values from the app's config.jsoc, passed as `config.auth`.
  */
-export interface IdentityOptions {
+export interface AuthOptions {
   /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
@@ -22,10 +22,10 @@ export interface IdentityOptions {
 }
 
 /**
- * Functions the app passes to identity. A name starting with `on` is an
- * event identity reports. A plain verb is a function the app supplies.
+ * Functions the app passes to auth. A name starting with `on` is an
+ * event auth reports. A plain verb is a function the app supplies.
  */
-export interface IdentityHooks {
+export interface AuthHooks {
   /**
    * Called after a session is started for the user, inside the same
    * `db.tx()`. A throw refuses the sign in.
@@ -36,37 +36,37 @@ export interface IdentityHooks {
   onSignOut?: (user: User) => unknown;
 
   /**
-   * Decides whether the current session may take an action in identity's
+   * Decides whether the current session may take an action in auth's
    * own pages, the user list and the role editor. It is given the action
    * and allows it by returning `true`. Any other value refuses, and so does
    * a throw. With no `authorize` passed, they refuse.
    */
-  authorize?: (action: IdentityAction) => boolean | Promise<boolean>;
+  authorize?: (action: AuthAction) => boolean | Promise<boolean>;
 }
 
-const DEFAULTS: Required<IdentityOptions> = {
+const DEFAULTS: Required<AuthOptions> = {
   path: "/account",
   signInPath: "/account/sign-in",
   afterSignIn: "/",
 };
 
-let options: Required<IdentityOptions> = DEFAULTS;
+let options: Required<AuthOptions> = DEFAULTS;
 
-let hooks: IdentityHooks = {};
+let hooks: AuthHooks = {};
 
 /**
- * Sets identity's options and hooks. Call it in the app's setup/packages.ts, which the web
+ * Sets auth's options and hooks. Call it in the app's setup/packages.ts, which the web
  * server, the job worker and tests all run.
  *
  * @server
  */
-export function configure(opts?: IdentityOptions, fns?: IdentityHooks): void {
+export function configure(opts?: AuthOptions, fns?: AuthHooks): void {
   options = { ...DEFAULTS, ...opts };
   hooks = { ...fns };
 }
 
 /** @server */
-export function identityOptions(): Required<IdentityOptions> {
+export function authOptions(): Required<AuthOptions> {
   return options;
 }
 
@@ -85,32 +85,21 @@ export function identityOptions(): Required<IdentityOptions> {
  * thrown as it is.
  *
  * @server
+ * @redirect to=authorizeAsync
  */
-export function authorize(action: IdentityAction): void {
-  if (!hooks.authorize) {
-    throw new ForbiddenError("@elements/identity: pass an authorize function to identity.configure() to allow access.");
-  }
-
-  if (settle(hooks.authorize(action)) !== true) {
-    throw new ForbiddenError("You do not have access to this.");
-  }
-}
-
-/**
- * The answer of a hook, waited for when the hook is async. The build awaits
- * this call, so the function that calls it reads the answer and not a
- * promise.
- *
- * @server
- * @redirect to=settleAsync
- */
-export function settle<T>(value: T | Promise<T>): T {
-  return value as T;
+export function authorize(action: AuthAction): void {
+  throw new Error("@elements/auth: authorize() is called through authorizeAsync().");
 }
 
 /** @server */
-export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
-  return await value;
+export async function authorizeAsync(action: AuthAction): Promise<void> {
+  if (!hooks.authorize) {
+    throw new ForbiddenError("@elements/auth: pass an authorize function to auth.configure() to allow access.");
+  }
+
+  if ((await hooks.authorize(action)) !== true) {
+    throw new ForbiddenError();
+  }
 }
 
 /**
@@ -120,7 +109,7 @@ export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
  * @redirect to=reportSignInAsync
  */
 export function reportSignIn(user: User): void {
-  throw new Error("@elements/identity: reportSignIn() is called through reportSignInAsync().");
+  throw new Error("@elements/auth: reportSignIn() is called through reportSignInAsync().");
 }
 
 /** @server */
@@ -137,7 +126,7 @@ export async function reportSignInAsync(user: User): Promise<void> {
  * @redirect to=reportSignOutAsync
  */
 export function reportSignOut(user: User): void {
-  throw new Error("@elements/identity: reportSignOut() is called through reportSignOutAsync().");
+  throw new Error("@elements/auth: reportSignOut() is called through reportSignOutAsync().");
 }
 
 /** @server */

@@ -4,11 +4,11 @@ import { NewUser, User, UsersPage, hasEveryRole, isEmail, normalizeEmail, normal
 
 /*
  * Makes the roles of a user exactly the names given. A name that is not a
- * row of identity.roles yet becomes one. Called inside a transaction.
+ * row of auth.roles yet becomes one. Called inside a transaction.
  */
 function writeRoles(userId: string, names: string[]): void {
   db.query`
-    insert into identity.roles (
+    insert into auth.roles (
       name
     )
     select unnest(${names}::text[])
@@ -16,22 +16,22 @@ function writeRoles(userId: string, names: string[]): void {
   `;
 
   db.query`
-    delete from identity.userRoles ur
-    using identity.roles r
+    delete from auth.userRoles ur
+    using auth.roles r
     where r.id = ur.roleId
       and ur.userId = ${userId}
       and r.name <> all(${names}::text[])
   `;
 
   db.query`
-    insert into identity.userRoles (
+    insert into auth.userRoles (
       userId,
       roleId
     )
     select
       ${userId}::uuid,
       r.id
-    from identity.roles r
+    from auth.roles r
     where r.name = any(${names}::text[])
     on conflict (userId, roleId) do nothing
   `;
@@ -56,7 +56,7 @@ export function createUser(user: NewUser): User {
     }
 
     const created = db.query<{ id: string }>`
-      insert into identity.users (
+      insert into auth.users (
         email,
         name
       ) values (
@@ -73,9 +73,9 @@ export function createUser(user: NewUser): User {
 }
 
 /*
- * The columns of a user, read from identity.users as `u`, with the names of
- * the roles they hold, in name order, joined from identity.userRoles and
- * identity.roles.
+ * The columns of a user, read from auth.users as `u`, with the names of
+ * the roles they hold, in name order, joined from auth.userRoles and
+ * auth.roles.
  */
 const USER = sql`
   u.id,
@@ -85,8 +85,8 @@ const USER = sql`
   u.name,
   coalesce((
     select array_agg(r.name order by r.name)
-    from identity.userRoles ur
-    join identity.roles r on r.id = ur.roleId
+    from auth.userRoles ur
+    join auth.roles r on r.id = ur.roleId
     where ur.userId = u.id
   ), '{}'::text[]) as roles,
   u.disabledAt
@@ -99,7 +99,7 @@ const USERS_PAGE_SIZE = 50;
 export function findUser(id: string): User | undefined {
   return db.query<User>`
     select ${USER}
-    from identity.users u
+    from auth.users u
     where u.id = ${id}
   `.first() ?? undefined;
 }
@@ -118,7 +118,7 @@ function findUserOrThrow(id: string): User {
 export function findUserByEmail(email: string): User | undefined {
   return db.query<User>`
     select ${USER}
-    from identity.users u
+    from auth.users u
     where u.email = ${normalizeEmail(email)}
   `.first() ?? undefined;
 }
@@ -131,7 +131,7 @@ export function findUserByEmail(email: string): User | undefined {
 export function listUsers(): User[] {
   return db.query<User>`
     select ${USER}
-    from identity.users u
+    from auth.users u
     order by u.createdAt, u.id
   `.all();
 }
@@ -145,7 +145,7 @@ export function listUsers(): User[] {
 export function listUsersPage(page: number = 1): UsersPage {
   const total = db.query<{ count: number }>`
     select count(*)::int as count
-    from identity.users
+    from auth.users
   `.firstOrThrow("count returned no row").count;
 
   const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
@@ -153,13 +153,13 @@ export function listUsersPage(page: number = 1): UsersPage {
 
   const users = db.query<User>`
     select ${USER}
-    from identity.users u
+    from auth.users u
     order by u.createdAt, u.id
     limit ${USERS_PAGE_SIZE}
     offset ${(shown - 1) * USERS_PAGE_SIZE}
   `.all();
 
-  return { users, total, page: shown, pages };
+  return { users, total, page: shown, pageSize: USERS_PAGE_SIZE, pages };
 }
 
 /**
@@ -172,7 +172,7 @@ export function listUsersPage(page: number = 1): UsersPage {
 export function hasUsers(): boolean {
   return !db.query`
     select 1
-    from identity.users
+    from auth.users
     limit 1
   `.empty();
 }
@@ -186,7 +186,7 @@ export function hasUsers(): boolean {
 export function listRoles(): string[] {
   return db.query<{ name: string }>`
     select name
-    from identity.roles
+    from auth.roles
     order by name
   `.all().map((role) => role.name);
 }
@@ -204,7 +204,7 @@ export function setRoles(userId: string, roles: string[]): User {
     // The lock makes two calls for one user run one after the other.
     const found = !db.query`
       select 1
-      from identity.users
+      from auth.users
       where id = ${userId}
       for update
     `.empty();
@@ -249,7 +249,7 @@ export function requireUser(): User {
   const user = currentUser();
 
   if (!user) {
-    throw new AuthError("Sign in to continue.");
+    throw new AuthError();
   }
 
   return user;
@@ -266,8 +266,9 @@ export function requireUser(): User {
  */
 export function requireRoles(roles: string[]): User {
   const user = requireUser();
+
   if (!hasEveryRole(user.roles, roles)) {
-    throw new ForbiddenError("You do not have access to this.");
+    throw new ForbiddenError();
   }
 
   return user;

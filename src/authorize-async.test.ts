@@ -1,4 +1,4 @@
-import { Request, Response, test, equal } from "@elements/app";
+import { ForbiddenError, Request, Response, test, equal } from "@elements/app";
 import { configure } from "./configure";
 import load from "./pages/users";
 import { saveRoles } from "./rpc";
@@ -6,8 +6,16 @@ import { createUser, findUser } from "./services";
 
 const REFUSED = "refused after a wait";
 
-/* The message of the ForbiddenError that authorize throws when the hook did not return true. */
-const NO_ACCESS = "You do not have access to this.";
+/** True when the call throws a ForbiddenError, which authorize throws when the hook did not return true. */
+async function refused(call: () => unknown): Promise<boolean> {
+  try {
+    await call();
+  } catch (error) {
+    return error instanceof ForbiddenError;
+  }
+
+  return false;
+}
 
 /** The message of what the call throws, or "" when it throws nothing. */
 async function thrown(call: () => unknown): Promise<string> {
@@ -48,8 +56,8 @@ test("an async authorize hook", () => {
     // The hook's type asks for a boolean. A hook written before that returns nothing.
     configure({}, { authorize: (() => {}) as unknown as () => boolean });
 
-    equal(await thrown(() => load({} as Request, {} as Response)), NO_ACCESS);
-    equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), NO_ACCESS);
+    equal(await refused(() => load({} as Request, {} as Response)), true);
+    equal(await refused(() => saveRoles(user.id, ["employee", "admin"])), true);
     equal(findUser(user.id)?.roles, ["employee"]);
 
     configure();
@@ -86,8 +94,8 @@ test("an async authorize hook", () => {
       },
     });
 
-    equal(await thrown(() => load({} as Request, {} as Response)), NO_ACCESS);
-    equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), NO_ACCESS);
+    equal(await refused(() => load({} as Request, {} as Response)), true);
+    equal(await refused(() => saveRoles(user.id, ["employee", "admin"])), true);
     equal(findUser(user.id)?.roles, ["employee"]);
 
     configure();

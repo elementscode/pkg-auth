@@ -1,12 +1,14 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 /* Rules go in the templates layer, so an app's overrides layer restyles
    them without editing the package. Only @elements/ui tokens are used. */
 @layer templates {
-  .identity-user-email,
-  .identity-user-saved {
+  .auth-user-email,
+  .auth-user-saved {
     color: var(--ink-soft);
   }
 
-  .identity-user-error {
+  .auth-user-error {
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }

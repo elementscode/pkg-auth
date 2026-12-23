@@ -1,31 +1,31 @@
-# @elements/identity
+# @elements/auth
 
 The users of an app, the functions that say who is signed in, and the
 checks a route or an `@rpc` function calls. Other packages prove who a person
-is (`@elements/password`, `@elements/two-factor`) and then call `signIn`.
+is (`@elements/auth-password`, `@elements/auth-two-factor`) and then call `signIn`.
 
 ## Tables
 
-Schema `identity`.
+Schema `auth`.
 
 | Table | Columns | Keys and references |
 |---|---|---|
-| `identity.users` | `id`, `createdAt`, `updatedAt`, `email`, `name`, `disabledAt` | Primary key `id`. `email` is unique, and a check refuses an email that is not trimmed and lowercased. `name` has no default. |
-| `identity.roles` | `id`, `createdAt`, `updatedAt`, `name` | Primary key `id`. `name` is unique, and a check refuses an empty name and a name with spaces around it. |
-| `identity.userRoles` | `userId`, `roleId`, `createdAt`, `updatedAt` | Primary key `(userId, roleId)`. `userId` references `identity.users` with `on delete cascade`. `roleId` references `identity.roles` with `on delete restrict`, so Postgres refuses to delete a role that a user holds. |
+| `auth.users` | `id`, `createdAt`, `updatedAt`, `email`, `name`, `disabledAt` | Primary key `id`. `email` is unique, and a check refuses an email that is not trimmed and lowercased. `name` has no default. |
+| `auth.roles` | `id`, `createdAt`, `updatedAt`, `name` | Primary key `id`. `name` is unique, and a check refuses an empty name and a name with spaces around it. |
+| `auth.userRoles` | `userId`, `roleId`, `createdAt`, `updatedAt` | Primary key `(userId, roleId)`. `userId` references `auth.users` with `on delete cascade`. `roleId` references `auth.roles` with `on delete restrict`, so Postgres refuses to delete a role that a user holds. |
 
-A role is a row of `identity.roles`. A user holds a role when
-`identity.userRoles` has a row with the user's id and the role's id. The
+A role is a row of `auth.roles`. A user holds a role when
+`auth.userRoles` has a row with the user's id and the role's id. The
 functions take and return role names. `User.roles` is the list of names of
 the roles the user holds, in name order.
 
-The package has no enum column. `IdentityAction` is a TypeScript enum that is
+The package has no enum column. `AuthAction` is a TypeScript enum that is
 passed to the `authorize` hook and is not stored.
 
 ## The Lock Rule
 
-`identity.countFailure(failedCount, lastFailedAt, lockedUntil, maxFailures, lockMinutes)`
-is a Postgres function that `@elements/password` and `@elements/two-factor`
+`auth.countFailure(failedCount, lastFailedAt, lockedUntil, maxFailures, lockMinutes)`
+is a Postgres function that `@elements/auth-password` and `@elements/auth-two-factor`
 both call when they count a wrong password or a wrong code. The first three
 arguments are the values the caller has stored. It returns `nextFailedCount`
 and `nextLockedUntil`, the two values the caller stores after one more
@@ -60,46 +60,46 @@ A check names the roles it requires, and the user needs every one of them.
 both.
 
 `createUser` and `setRoles` take role names. A name that is not a row of
-`identity.roles` yet becomes one in the same transaction. `listRoles()`
-returns the name of every role. A role stays in `identity.roles` after the
+`auth.roles` yet becomes one in the same transaction. `listRoles()`
+returns the name of every role. A role stays in `auth.roles` after the
 last user loses it.
 
 ## configure
 
 ```ts
-configure(opts?: IdentityOptions, hooks?: IdentityHooks): void
+configure(opts?: AuthOptions, hooks?: AuthHooks): void
 ```
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `path` | `string` | `"/account"` | The path the users page is under: `<path>/users`. |
-| `signInPath` | `string` | `"/account/sign-in"` | The path of the app's sign-in page. `@elements/password` and `@elements/two-factor` link to it. |
-| `afterSignIn` | `string` | `"/"` | Where a person is sent after signing in. `@elements/password` and `@elements/two-factor` both read it, so an app sets it once. |
+| `signInPath` | `string` | `"/account/sign-in"` | The path of the app's sign-in page. `@elements/auth-password` and `@elements/auth-two-factor` link to it. |
+| `afterSignIn` | `string` | `"/"` | Where a person is sent after signing in. `@elements/auth-password` and `@elements/auth-two-factor` both read it, so an app sets it once. |
 
-`identityOptions()` returns the three values.
+`authOptions()` returns the three values.
 
 | Hook | Type | Meaning |
 |---|---|---|
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
-| `authorize` | `(action: IdentityAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. It is given the action and must return `true` to allow it. Any other value, and no hook, throw a `ForbiddenError`. What the hook throws is thrown as it is, so an `AuthError` still sends a person who is not signed in to sign in. |
+| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. It is given the action and must return `true` to allow it. Any other value, and no hook, throw a `ForbiddenError`. What the hook throws is thrown as it is, so an `AuthError` still sends a person who is not signed in to sign in. |
 
 A hook may query the database. The package awaits each hook.
 
 ## Actions
 
-`IdentityAction` is an enum exported from `@elements/identity` and from
-`@elements/identity/models`. Each function below calls the `authorize` hook
+`AuthAction` is an enum exported from `@elements/auth` and from
+`@elements/auth/models`. Each function below calls the `authorize` hook
 with its action as its first statement.
 
 | Action | Allows | Functions that pass it |
 |---|---|---|
-| `IdentityAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
-| `IdentityAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
+| `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
+| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
 
 ## Functions
 
-All have the `@server` build tag. Import them from `@elements/identity`.
+All have the `@server` build tag. Import them from `@elements/auth`.
 
 | Function | Result |
 |---|---|
@@ -107,7 +107,7 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |
-| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page: `users`, `total`, `page` and `pages`. |
+| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page: `users`, `total`, `page`, `pageSize` and `pages`. |
 | `hasUsers(): boolean` | True when at least one user exists. It reads one row. |
 | `listRoles(): string[]` | The name of every role, in name order. |
 | `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws a `NotFoundError` for an id that is not a user. Roles are read from the database on every call, so the new roles apply on the user's next request on every device. |
@@ -116,11 +116,11 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
-| `identityOptions(): Required<IdentityOptions>` | The options `configure` was given, with the defaults. |
+| `authOptions(): Required<AuthOptions>` | The options `configure` was given, with the defaults. |
 | `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
 | `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
 
-`@elements/identity/models` exports `User`, `NewUser`, `UsersPage`,
+`@elements/auth/models` exports `User`, `NewUser`, `UsersPage`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
 
 ## Pages and templates
@@ -130,22 +130,25 @@ The package has no `<html>` page and no router. Each page is a folder with a
 
 | Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
 |---|---|---|---|---|
-| `pages/users` | `<Users>` | `UsersData` | `<path>/users` | `authorize(IdentityAction.ReadUsers)` |
+| `pages/users` | `<Users>` | `UsersData` | `<path>/users` | `authorize(AuthAction.ReadUsers)` |
 
-`load(req, res)` is the default export of `@elements/identity/pages/users`,
+`load(req, res)` is the default export of `@elements/auth/pages/users`,
 and `UsersData` is exported from the same file. `<Users>` is exported from
-`@elements/identity/pages/users/template` and takes one attribute, `data`.
+`@elements/auth/pages/users/template` and takes one attribute, `data`.
 `UsersData` has a `title` for the app's `<title>`, the `path` option, one
-page of `users` with `total`, `page` and `pages` from `listUsersPage()`, and
+page of `users` with `total`, `page`, `pageSize` and `pages` from
+`listUsersPage()`, and
 `roles` from `listRoles()`. The page is the `page` value of the query, and
 the links to the other pages start with the `path` option:
 `<path>/users?page=2`.
 
-`<Users>` lists the users of the page with a `TagsInput` from `@elements/ui` that holds
-the user's roles. The box suggests the roles in `data.roles` as the person
+`<Users>` draws a `PageHeader` with `data.title`, then a `TableFrame` from
+`@elements/ui` with one row for each user of the page and the links to the
+other pages under the rows. Each row has a `TagsInput` that holds the
+user's roles. The box suggests the roles in `data.roles` as the person
 types, and a name that is not a role yet can be typed and added. Saving
 creates the role. Saving calls the package's `saveRoles` RPC function,
-which calls `authorize` first with `IdentityAction.ManageRoles`.
+which calls `authorize` first with `AuthAction.ManageRoles`.
 
 ## The app's files
 
@@ -153,17 +156,17 @@ The `configure` call goes in the app's `setup/packages.ts`, which every process 
 worker and tests.
 
 ```ts
-import * as identity from "@elements/identity";
+import * as auth from "@elements/auth";
 
-identity.configure(config.identity, {
+auth.configure(config.auth, {
   authorize: (action) => {
     switch (action) {
-      case identity.IdentityAction.ReadUsers:
-        identity.requireRoles(["admin"]);
+      case auth.AuthAction.ReadUsers:
+        auth.requireRoles(["admin"]);
         break;
 
-      case identity.IdentityAction.ManageRoles:
-        identity.requireRoles(["owner"]);
+      case auth.AuthAction.ManageRoles:
+        auth.requireRoles(["owner"]);
         break;
     }
 
@@ -181,7 +184,7 @@ The users page is a page of the app, in the app's own layout:
 ```ts
 // app/pages/account/users/index.ts
 import { Request, Response } from "@elements/app";
-import load from "@elements/identity/pages/users";
+import load from "@elements/auth/pages/users";
 import html from "./template";
 
 export default function route(req: Request, res: Response) {
@@ -193,8 +196,8 @@ export default function route(req: Request, res: Response) {
 
 ```ehtml
 // app/pages/account/users/template.ehtml
-import type { UsersData } from "@elements/identity/pages/users";
-import { Users } from "@elements/identity/pages/users/template";
+import type { UsersData } from "@elements/auth/pages/users";
+import { Users } from "@elements/auth/pages/users/template";
 
 <html lang="en" (
   data: UsersData,
@@ -223,12 +226,12 @@ app.route("/account/users", users);
 ```jsoc
 package: {
   dependencies: {
-    "@elements/identity": "^0.1.0",
+    "@elements/auth": "^0.1.0",
   },
   local: ["@elements/*"],
 },
 
-identity: {
+auth: {
   path: "/account",
   signInPath: "/account/sign-in",
   afterSignIn: "/",

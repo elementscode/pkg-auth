@@ -1,5 +1,5 @@
-/** What a person can do in identity's own pages. The app's authorize hook is given one. */
-export enum IdentityAction {
+/** What a person can do in auth's own pages. The app's authorize hook is given one. */
+export enum AuthAction {
   /** Open the users page and read every user with their roles. */
   ReadUsers,
 
@@ -7,7 +7,7 @@ export enum IdentityAction {
   ManageRoles,
 }
 
-/** A row of identity.users. */
+/** A row of auth.users. */
 export interface User {
   id: string;
   createdAt: Date;
@@ -19,7 +19,7 @@ export interface User {
 
   /**
    * The names of the roles the user holds, in name order, read from
-   * identity.userRoles. A check names the roles it requires and the user
+   * auth.userRoles. A check names the roles it requires and the user
    * needs every one.
    */
   roles: string[];
@@ -38,6 +38,9 @@ export interface UsersPage {
 
   /** The page shown, from 1. */
   page: number;
+
+  /** The most users on one page. */
+  pageSize: number;
 
   /** How many pages there are, at least 1. */
   pages: number;

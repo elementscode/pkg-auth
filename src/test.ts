@@ -1,6 +1,6 @@
 import { AuthError, ForbiddenError, Request, Response, db, equal, session, test, throws } from "@elements/app";
-import { configure, identityOptions } from "./configure";
-import { IdentityAction, User } from "./models";
+import { configure, authOptions } from "./configure";
+import { AuthAction, User } from "./models";
 import {
   createUser,
   currentUser,
@@ -23,7 +23,7 @@ import { hashToken, newToken } from "./tokens";
 
 /* An email no other test file uses, so two files never wait on one row. */
 function uniqueEmail(name: string): string {
-  return `${name}.${crypto.randomUUID().slice(0, 8)}@identity.test`;
+  return `${name}.${crypto.randomUUID().slice(0, 8)}@auth.test`;
 }
 
 function makeUser(name: string, roles: string[] = []): User {
@@ -31,7 +31,7 @@ function makeUser(name: string, roles: string[] = []): User {
 }
 
 /** An authorize hook that throws for one action and allows the others. */
-function refuse(action: IdentityAction): (asked: IdentityAction) => boolean {
+function refuse(action: AuthAction): (asked: AuthAction) => boolean {
   return (asked) => {
     if (asked === action) {
       throw new ForbiddenError("refused");
@@ -41,7 +41,7 @@ function refuse(action: IdentityAction): (asked: IdentityAction) => boolean {
   };
 }
 
-test("identity", () => {
+test("auth", () => {
   test("createUser stores the email lowercased and the roles without repeats, in name order", () => {
     const email = uniqueEmail("Ada").toUpperCase();
     const user = createUser({ email: `  ${email} `, name: " Ada ", roles: ["finance", " employee ", "finance", ""] });
@@ -131,22 +131,22 @@ test("identity", () => {
     const user = makeUser("constraints", [name]);
 
     throws(() => {
-      db.query`insert into identity.roles (name) values (${name})`;
+      db.query`insert into auth.roles (name) values (${name})`;
     });
 
     throws(() => {
-      db.query`insert into identity.roles (name) values (${` ${name}-spaced `})`;
+      db.query`insert into auth.roles (name) values (${` ${name}-spaced `})`;
     });
 
     throws(() => {
-      db.query`insert into identity.roles (name) values ('')`;
+      db.query`insert into auth.roles (name) values ('')`;
     });
 
     throws(() => {
       db.query`
-        insert into identity.userRoles (userId, roleId)
+        insert into auth.userRoles (userId, roleId)
         select ${user.id}::uuid, id
-        from identity.roles
+        from auth.roles
         where name = ${name}
       `;
     });
@@ -157,34 +157,34 @@ test("identity", () => {
     const user = makeUser("cascade", [name]);
 
     throws(() => {
-      db.query`delete from identity.roles where name = ${name}`;
+      db.query`delete from auth.roles where name = ${name}`;
     });
 
-    db.query`delete from identity.users where id = ${user.id}`;
+    db.query`delete from auth.users where id = ${user.id}`;
 
     equal(db.query`
       select 1
-      from identity.userRoles ur
-      join identity.roles r on r.id = ur.roleId
+      from auth.userRoles ur
+      join auth.roles r on r.id = ur.roleId
       where r.name = ${name}
     `.empty(), true);
 
-    db.query`delete from identity.roles where name = ${name}`;
+    db.query`delete from auth.roles where name = ${name}`;
 
     equal(listRoles().includes(name), false);
   });
 
   test("the database refuses an email that is not lowercased, and a user with no name column value", () => {
     throws(() => {
-      db.query`insert into identity.users (email, name) values (${uniqueEmail("UPPER")}, 'Upper')`;
+      db.query`insert into auth.users (email, name) values (${uniqueEmail("UPPER")}, 'Upper')`;
     });
 
     throws(() => {
-      db.query`insert into identity.users (email) values (${uniqueEmail("noname")})`;
+      db.query`insert into auth.users (email) values (${uniqueEmail("noname")})`;
     });
   });
 
-  test("identity.countFailure counts a failure, locks at the limit, and starts again after the lock time", () => {
+  test("auth.countFailure counts a failure, locks at the limit, and starts again after the lock time", () => {
     interface Next {
       nextFailedCount: number;
       locked: boolean;
@@ -198,7 +198,7 @@ test("identity", () => {
           f.nextFailedCount,
           f.nextLockedUntil is not null as locked,
           round(extract(epoch from f.nextLockedUntil - now()) / 60)::int as minutes
-        from identity.countFailure(
+        from auth.countFailure(
           ${failedCount}::int,
           now() - ${minutesAgo}::int * interval '1 minute',
           now() + ${lockedForMinutes}::int * interval '1 minute',
@@ -221,7 +221,7 @@ test("identity", () => {
     equal(count(4, 1, -1), { nextFailedCount: 0, locked: true, minutes: 15 });
   });
 
-  test("identity.countFailure keeps a lock that has not ended, and the count with it", () => {
+  test("auth.countFailure keeps a lock that has not ended, and the count with it", () => {
     interface Next {
       nextFailedCount: number;
       minutes: number | null;
@@ -232,7 +232,7 @@ test("identity", () => {
         select
           f.nextFailedCount,
           round(extract(epoch from f.nextLockedUntil - now()) / 60)::int as minutes
-        from identity.countFailure(
+        from auth.countFailure(
           ${failedCount}::int,
           now() - ${minutesAgo}::int * interval '1 minute',
           now() + ${lockedForMinutes}::int * interval '1 minute',
@@ -292,13 +292,13 @@ test("identity", () => {
     configure({}, {
       onSignIn: (signedIn) => {
         db.query`
-          update identity.users
+          update auth.users
           set name = 'seen by the hook'
           where id = ${signedIn.id}
         `;
       },
       authorize: () => {
-        if (db.query`select 1 from identity.users where id = ${user.id}`.empty()) {
+        if (db.query`select 1 from auth.users where id = ${user.id}`.empty()) {
           throw new ForbiddenError("no");
         }
 
@@ -318,7 +318,7 @@ test("identity", () => {
     const user = makeUser("dennis");
 
     db.query`
-      update identity.users
+      update auth.users
       set disabledAt = now()
       where id = ${user.id}
     `;
@@ -334,7 +334,7 @@ test("identity", () => {
     signIn(user.id);
 
     db.query`
-      update identity.users
+      update auth.users
       set disabledAt = now()
       where id = ${user.id}
     `;
@@ -383,6 +383,7 @@ test("identity", () => {
       users: [user],
       total: 1,
       page: 1,
+      pageSize: 50,
       pages: 1,
       roles: ["admin", "employee", "finance"],
     };
@@ -420,10 +421,10 @@ test("identity", () => {
     equal(findUser(user.id)?.roles, ["employee"]);
   });
 
-  test("a hook that refuses IdentityAction.ReadUsers refuses the users page and allows saveRoles", () => {
+  test("a hook that refuses AuthAction.ReadUsers refuses the users page and allows saveRoles", () => {
     const user = makeUser("jean", ["employee"]);
 
-    configure({}, { authorize: refuse(IdentityAction.ReadUsers) });
+    configure({}, { authorize: refuse(AuthAction.ReadUsers) });
 
     equal(throws(() => load({} as Request, {} as Response)).message, "refused");
 
@@ -434,10 +435,10 @@ test("identity", () => {
     equal(saved.roles, ["finance"]);
   });
 
-  test("a hook that refuses IdentityAction.ManageRoles refuses saveRoles and allows the users page", () => {
+  test("a hook that refuses AuthAction.ManageRoles refuses saveRoles and allows the users page", () => {
     const user = makeUser("karen", ["employee"]);
 
-    configure({}, { authorize: refuse(IdentityAction.ManageRoles) });
+    configure({}, { authorize: refuse(AuthAction.ManageRoles) });
 
     equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
 
@@ -509,12 +510,12 @@ test("identity", () => {
     equal(hashToken("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
 
-  test("identityOptions returns the defaults, and what configure was given", () => {
+  test("authOptions returns the defaults, and what configure was given", () => {
     configure();
-    equal(identityOptions(), { path: "/account", signInPath: "/account/sign-in", afterSignIn: "/" });
+    equal(authOptions(), { path: "/account", signInPath: "/account/sign-in", afterSignIn: "/" });
 
     configure({ afterSignIn: "/home" });
-    equal(identityOptions().afterSignIn, "/home");
+    equal(authOptions().afterSignIn, "/home");
 
     configure();
   });
