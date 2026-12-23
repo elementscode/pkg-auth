@@ -2,26 +2,6 @@ import { ForbiddenError } from "@elements/app";
 import { AuthAction, User } from "./models";
 
 /**
- * Plain values from the app's config.jsoc, passed as `config.auth`.
- */
-export interface AuthOptions {
-  /** The path the app routes the pages under. Links in the pages start with it. */
-  path?: string;
-
-  /**
-   * The path of the app's sign-in page. A package that proves who a person
-   * is links to it, and sends a person there after sign out.
-   */
-  signInPath?: string;
-
-  /**
-   * Where a person is sent after signing in. Every package that finishes a
-   * sign in, with a password or with a code, reads this one value.
-   */
-  afterSignIn?: string;
-}
-
-/**
  * Functions the app passes to auth. A name starting with `on` is an
  * event auth reports. A plain verb is a function the app supplies.
  */
@@ -44,30 +24,17 @@ export interface AuthHooks {
   authorize?: (action: AuthAction) => boolean | Promise<boolean>;
 }
 
-const DEFAULTS: Required<AuthOptions> = {
-  path: "/account",
-  signInPath: "/account/sign-in",
-  afterSignIn: "/",
-};
-
-let options: Required<AuthOptions> = DEFAULTS;
-
 let hooks: AuthHooks = {};
 
 /**
- * Sets auth's options and hooks. Call it in the app's setup/packages.ts, which the web
- * server, the job worker and tests all run.
+ * Sets auth's hooks. The package has no options: it holds no path, and the
+ * app's index.ts decides where each page is. Call it in the app's
+ * setup/packages.ts, which the web server, the job worker and tests all run.
  *
  * @server
  */
-export function configure(opts?: AuthOptions, fns?: AuthHooks): void {
-  options = { ...DEFAULTS, ...opts };
+export function configure(fns?: AuthHooks): void {
   hooks = { ...fns };
-}
-
-/** @server */
-export function authOptions(): Required<AuthOptions> {
-  return options;
 }
 
 /*

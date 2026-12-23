@@ -17,36 +17,20 @@ elements install @elements/auth
 
 ### Config Keys
 
-The package reads one section of the app's `config.jsoc`. Every key has a
-default and works in development and in production as written here. No key
-holds a secret.
-
-```jsoc config.jsoc
-auth: {
-  path: "/b",
-  signInPath: "/account/sign-in",
-  afterSignIn: "/b",
-},
-```
-
-`path` is the path the users page is under: the page is routed at
-`<path>/users`, and its links to the next page of users start with `path`.
-`signInPath` is the path of the app's sign-in page. `afterSignIn` is the page
-a person is sent to after signing in. `apps/services` sets it to
-`/account/continue`, a route of its own that sends staff to `/b` and a client
-to `/portal`.
+The package reads no key of the app's `config.jsoc`, so the app has no `auth`
+section. Where the users page is, where the sign-in page is and where a
+person goes after signing in are routes and links in the app's own code.
 
 ### Setup
 
 The call goes in `setup/packages.ts`, which the web server, the job worker
-and tests all run.
+and tests all run. It takes the hooks and nothing else.
 
 ```ts setup/packages.ts
-import config from "#config";
 import * as auth from "@elements/auth";
 import { authorizeAuth } from "#app/shared/guard";
 
-auth.configure(config.auth, {
+auth.configure({
   authorize: authorizeAuth,
 });
 ```
@@ -96,7 +80,10 @@ import { SiteLayout } from "#app/shared/templates/site-layout";
 </html>
 ```
 
-The route goes in `index.ts`:
+The route goes in `index.ts`, at the path the app chooses. The package does
+not know the path. `<Users>` takes no `links`, because its only links are to
+the other pages of the list, and each is a query on the page the browser is
+on (`?page=2`).
 
 ```ts index.ts
 import users from "#app/pages/users";
@@ -171,7 +158,7 @@ them. This example is compiled and run by the package's test
 ```ts setup/packages.ts
 import { ForbiddenError } from "@elements/app";
 
-auth.configure(config.auth, {
+auth.configure({
   onSignIn: (user) => {
     if (!user.roles.includes("staff")) {
       throw new ForbiddenError();
@@ -196,7 +183,6 @@ are functions of `apps/services` in `app/shared/routes.ts`.
 
 ```ts index.ts
 import { App, redirect, session } from "@elements/app";
-import config from "#config";
 import { requireStaff } from "#app/shared/guard";
 import { isBusiness, isPublic, rememberDestination } from "#app/shared/routes";
 
@@ -213,7 +199,7 @@ app.use((req, res, next) => {
 
   if (!session.isLoggedIn()) {
     rememberDestination(res, url.pathname + url.search);
-    redirect(config.auth.signInPath);
+    redirect("/account/sign-in");
 
     return;
   }
@@ -289,16 +275,12 @@ last user loses it.
 ## Configuration
 
 ```ts
-configure(opts?: AuthOptions, hooks?: AuthHooks): void
+configure(hooks?: AuthHooks): void
 ```
 
-| Option | Type | Default | Meaning |
-|---|---|---|---|
-| `path` | `string` | `"/account"` | The path the users page is under: `<path>/users`. |
-| `signInPath` | `string` | `"/account/sign-in"` | The path of the app's sign-in page. `@elements/auth-password` and `@elements/auth-two-factor` link to it. |
-| `afterSignIn` | `string` | `"/"` | Where a person is sent after signing in. `@elements/auth-password` and `@elements/auth-two-factor` both read it, so an app sets it once. |
-
-`authOptions()` returns the three values.
+The package has no options. It holds no path and no URL: the app's `index.ts`
+routes the users page, and the app's own middleware sends a signed-out
+person to its sign-in page.
 
 | Hook | Type | Meaning |
 |---|---|---|
@@ -338,7 +320,6 @@ All have the `@server` build tag. Import them from `@elements/auth`.
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
-| `authOptions(): Required<AuthOptions>` | The options `configure` was given, with the defaults. |
 | `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
 | `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
 
@@ -353,17 +334,17 @@ The package has no `<html>` page and no router. Each page is a folder with a
 
 | Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
 |---|---|---|---|---|
-| `pages/users` | `<Users>` | `UsersData` | `<path>/users` | `authorize(AuthAction.ReadUsers)` |
+| `pages/users` | `<Users>` | `UsersData` | `/b/users` | `authorize(AuthAction.ReadUsers)` |
 
 `load(req, res)` is the default export of `@elements/auth/pages/users`,
 and `UsersData` is exported from the same file. `<Users>` is exported from
 `@elements/auth/pages/users/template` and takes one attribute, `data`.
-`UsersData` has a `title` for the app's `<title>`, the `path` option, one
+`UsersData` has a `title` for the app's `<title>`, one
 page of `users` with `total`, `page`, `pageSize` and `pages` from
 `listUsersPage()`, and
 `roles` from `listRoles()`. The page is the `page` value of the query, and
-the links to the other pages start with the `path` option:
-`<path>/users?page=2`.
+the links to the other pages are queries on the page the browser is on:
+`?page=2`. The path in the table is an example. The app's route decides it.
 
 `<Users>` draws a `PageHeader` with `data.title`, then a `TableFrame` from
 `@elements/ui` with one row for each user of the page and the links to the

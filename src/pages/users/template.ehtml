@@ -62,7 +62,8 @@ function onSave(row: UserRolesRow, offered: string[]): void {
  * the roles that exist, and a name typed into it becomes a new role when it
  * is saved. Saving calls the package's `saveRoles`, which the app's
  * `authorize` hook guards. The links to the other pages of the list are
- * under the table. `data` is what the page's `load` returns.
+ * under the table, each a query on the page the browser is on, so the
+ * template takes no `links`. `data` is what the page's `load` returns.
  */
 <Users (
   data: UsersData,
@@ -78,7 +79,7 @@ function onSave(row: UserRolesRow, offered: string[]): void {
       page={data.page}
       pageSize={data.pageSize}
       total={data.total}
-      href={(page: number) => `${data.path}/users?page=${page}#auth-users-list`}
+      href={(page: number) => `?page=${page}#auth-users-list`}
     >
       <Table label={data.title} class="auth-user-list">
         <table>

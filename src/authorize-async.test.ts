@@ -35,7 +35,7 @@ test("an async authorize hook", () => {
     const user = createUser({ email: "ada.async@example.test", name: "Ada", roles: ["employee"] });
 
     // A hook that reads the user's roles from the database answers late.
-    configure({}, {
+    configure({
       authorize: async () => {
         await Promise.resolve();
 
@@ -54,7 +54,7 @@ test("an async authorize hook", () => {
     const user = createUser({ email: "grace.nothing@example.test", name: "Grace", roles: ["employee"] });
 
     // The hook's type asks for a boolean. A hook written before that returns nothing.
-    configure({}, { authorize: (() => {}) as unknown as () => boolean });
+    configure({ authorize: (() => {}) as unknown as () => boolean });
 
     equal(await refused(() => load({} as Request, {} as Response)), true);
     equal(await refused(() => saveRoles(user.id, ["employee", "admin"])), true);
@@ -66,7 +66,7 @@ test("an async authorize hook", () => {
   test("an async hook that returns true allows the users page and saveRoles", async () => {
     const user = createUser({ email: "joan.true@example.test", name: "Joan", roles: ["employee"] });
 
-    configure({}, {
+    configure({
       authorize: async () => {
         await Promise.resolve();
 
@@ -86,7 +86,7 @@ test("an async authorize hook", () => {
   test("an async hook that returns false refuses the users page and saveRoles", async () => {
     const user = createUser({ email: "mary.false@example.test", name: "Mary", roles: ["employee"] });
 
-    configure({}, {
+    configure({
       authorize: async () => {
         await Promise.resolve();
 

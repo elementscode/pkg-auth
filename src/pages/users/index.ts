@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { authorize, authOptions } from "../../configure";
+import { authorize } from "../../configure";
 import { AuthAction, User } from "../../models";
 import { listRoles, listUsersPage } from "../../services";
 
@@ -7,9 +7,6 @@ import { listRoles, listUsersPage } from "../../services";
 export interface UsersData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** The path the app routes the package's pages under. Links start with it. */
-  path: string;
 
   /** One page of the users, oldest first, with their roles. */
   users: User[];
@@ -50,7 +47,6 @@ export default function load(req: Request, res: Response): UsersData {
 
   return {
     title: "Users",
-    path: authOptions().path,
     ...found,
     roles: listRoles(),
   };

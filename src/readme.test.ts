@@ -7,16 +7,8 @@ import * as auth from "./index";
  * prints, so the build type checks it, and the test runs it.
  */
 
-const config = {
-  auth: {
-    path: "/b",
-    signInPath: "/account/sign-in",
-    afterSignIn: "/b",
-  },
-};
-
 function configureAsTheReadmeDoes(): void {
-  auth.configure(config.auth, {
+  auth.configure({
     onSignIn: (user) => {
       if (!user.roles.includes("staff")) {
         throw new ForbiddenError();

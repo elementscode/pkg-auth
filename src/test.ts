@@ -1,5 +1,5 @@
 import { AuthError, ForbiddenError, Request, Response, db, equal, session, test, throws } from "@elements/app";
-import { configure, authOptions } from "./configure";
+import { configure } from "./configure";
 import { AuthAction, User } from "./models";
 import {
   createUser,
@@ -275,7 +275,7 @@ test("auth", () => {
     const user = makeUser("ken", ["employee"]);
     const seen: string[] = [];
 
-    configure({}, { onSignIn: (signedIn) => seen.push(signedIn.id) });
+    configure({ onSignIn: (signedIn) => seen.push(signedIn.id) });
     signIn(user.id);
     configure();
 
@@ -289,7 +289,7 @@ test("auth", () => {
   test("a hook that queries the database is awaited, and its throw refuses the sign in", () => {
     const user = makeUser("leslie");
 
-    configure({}, {
+    configure({
       onSignIn: (signedIn) => {
         db.query`
           update auth.users
@@ -364,7 +364,7 @@ test("auth", () => {
     const user = makeUser("tony");
     const seen: string[] = [];
 
-    configure({}, { onSignOut: (signedOut) => seen.push(signedOut.id) });
+    configure({ onSignOut: (signedOut) => seen.push(signedOut.id) });
     signIn(user.id);
     signOut();
     signOut();
@@ -379,7 +379,6 @@ test("auth", () => {
     const user = makeUser("frances", ["employee", "finance"]);
     const data = {
       title: "Users",
-      path: "/account",
       users: [user],
       total: 1,
       page: 1,
@@ -395,6 +394,28 @@ test("auth", () => {
     equal(page.includes("<html"), false);
   });
 
+  test("the users page links only to other pages of its own list, each a query with no path", () => {
+    const user = makeUser("barbara", ["employee"]);
+    const data = {
+      title: "Users",
+      users: [user],
+      total: 120,
+      page: 2,
+      pageSize: 50,
+      pages: 3,
+      roles: ["employee"],
+    };
+    const page = new Users({ data }).toHtml();
+    const links = [...page.matchAll(/href='([^']*)'/g)].map((match) => match[1]);
+
+    equal(links.includes("?page=1#auth-users-list"), true);
+    equal(links.includes("?page=3#auth-users-list"), true);
+
+    for (const link of links) {
+      equal(link.startsWith("?page="), true, `${link} is a query on the page the browser is on`);
+    }
+  });
+
   test("the users page refuses without an authorize hook and returns every user with one", () => {
     const user = makeUser("radia");
     const req = {} as Request;
@@ -402,7 +423,7 @@ test("auth", () => {
     configure();
     throws(() => load(req, {} as Response));
 
-    configure({}, { authorize: () => true });
+    configure({ authorize: () => true });
 
     const data = load(req, {} as Response);
 
@@ -424,7 +445,7 @@ test("auth", () => {
   test("a hook that refuses AuthAction.ReadUsers refuses the users page and allows saveRoles", () => {
     const user = makeUser("jean", ["employee"]);
 
-    configure({}, { authorize: refuse(AuthAction.ReadUsers) });
+    configure({ authorize: refuse(AuthAction.ReadUsers) });
 
     equal(throws(() => load({} as Request, {} as Response)).message, "refused");
 
@@ -438,7 +459,7 @@ test("auth", () => {
   test("a hook that refuses AuthAction.ManageRoles refuses saveRoles and allows the users page", () => {
     const user = makeUser("karen", ["employee"]);
 
-    configure({}, { authorize: refuse(AuthAction.ManageRoles) });
+    configure({ authorize: refuse(AuthAction.ManageRoles) });
 
     equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
 
@@ -493,14 +514,13 @@ test("auth", () => {
       makeUser(`query${i}`);
     }
 
-    configure({ path: "/people" }, { authorize: () => true });
+    configure({ authorize: () => true });
 
     const second = load({ query: { page: "2" } } as unknown as Request, {} as Response);
 
     configure();
 
     equal(second.page, 2);
-    equal(second.path, "/people");
     equal(second.users.length > 0, true);
   });
 
@@ -508,15 +528,5 @@ test("auth", () => {
     equal(newToken() === newToken(), false);
     equal(newToken().length, 43);
     equal(hashToken("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  });
-
-  test("authOptions returns the defaults, and what configure was given", () => {
-    configure();
-    equal(authOptions(), { path: "/account", signInPath: "/account/sign-in", afterSignIn: "/" });
-
-    configure({ afterSignIn: "/home" });
-    equal(authOptions().afterSignIn, "/home");
-
-    configure();
   });
 });

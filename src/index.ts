@@ -1,4 +1,4 @@
-export { configure, authOptions, AuthHooks, AuthOptions } from "./configure";
+export { configure, AuthHooks } from "./configure";
 export * from "./models";
 export {
   createUser,
