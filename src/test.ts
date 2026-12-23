@@ -187,7 +187,8 @@ test("identity", () => {
       minutes: number | null;
     }
 
-    function count(failedCount: number, minutesAgo: number | null): Next {
+    /* `lockedForMinutes` is how long the stored lock still has to run: null for no lock, negative for one that ended. */
+    function count(failedCount: number, minutesAgo: number | null, lockedForMinutes: number | null = null): Next {
       return db.query<Next>`
         select
           f.nextFailedCount,
@@ -196,6 +197,7 @@ test("identity", () => {
         from identity.countFailure(
           ${failedCount}::int,
           now() - ${minutesAgo}::int * interval '1 minute',
+          now() + ${lockedForMinutes}::int * interval '1 minute',
           5,
           15
         ) f
@@ -209,6 +211,40 @@ test("identity", () => {
 
     // A row that has never failed has no time of a last failure.
     equal(count(0, null), { nextFailedCount: 1, locked: false, minutes: null });
+
+    // A lock that ended is no lock.
+    equal(count(0, 16, -1), { nextFailedCount: 1, locked: false, minutes: null });
+    equal(count(4, 1, -1), { nextFailedCount: 0, locked: true, minutes: 15 });
+  });
+
+  test("identity.countFailure keeps a lock that has not ended, and the count with it", () => {
+    interface Next {
+      nextFailedCount: number;
+      minutes: number | null;
+    }
+
+    function countWhileLocked(failedCount: number, minutesAgo: number, lockedForMinutes: number): Next {
+      return db.query<Next>`
+        select
+          f.nextFailedCount,
+          round(extract(epoch from f.nextLockedUntil - now()) / 60)::int as minutes
+        from identity.countFailure(
+          ${failedCount}::int,
+          now() - ${minutesAgo}::int * interval '1 minute',
+          now() + ${lockedForMinutes}::int * interval '1 minute',
+          5,
+          15
+        ) f
+      `.firstOrThrow();
+    }
+
+    // The failure after the one that locked: before, it returned a count of one and no lock.
+    equal(countWhileLocked(0, 0, 15), { nextFailedCount: 0, minutes: 15 });
+    equal(countWhileLocked(0, 10, 5), { nextFailedCount: 0, minutes: 5 });
+    equal(countWhileLocked(4, 0, 15), { nextFailedCount: 4, minutes: 15 });
+
+    // A last failure older than the lock time does not end a lock that is still running.
+    equal(countWhileLocked(0, 20, 3), { nextFailedCount: 0, minutes: 3 });
   });
 
   test("setRoles applies to the signed-in user on the next call, with no new sign in", () => {

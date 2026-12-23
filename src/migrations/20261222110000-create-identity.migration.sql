@@ -22,15 +22,21 @@ end;
 $$;
 
 -- The lock rule, defined once for every package that counts wrong answers
--- (a wrong password, a wrong code). It is given the count and the time of
--- the last failure as stored, and returns what to store after one more
--- failure. A count older than lockMinutes starts again at one. The failure
--- that reaches maxFailures locks for lockMinutes and starts the count again
--- at zero. The caller stores both results and sets its lastFailedAt to
--- now().
+-- (a wrong password, a wrong code). It is given the count, the time of the
+-- last failure and the lock as stored, and returns what to store after one
+-- more failure. A lock that has not ended is returned as it is, with the
+-- count as it is, so no failure shortens or removes a lock. A count older
+-- than lockMinutes starts again at one. The failure that reaches
+-- maxFailures locks for lockMinutes and starts the count again at zero.
+--
+-- The caller reads the three stored values and writes both results in one
+-- update statement, or while it holds a lock on the row, and sets its
+-- lastFailedAt to now(). Two failures counted from one stored count would
+-- otherwise be counted as one.
 create or replace function identity.countFailure(
   failedCount integer,
   lastFailedAt timestamptz,
+  lockedUntil timestamptz,
   maxFailures integer,
   lockMinutes integer,
   out nextFailedCount integer,
@@ -40,7 +46,10 @@ language plpgsql
 stable
 as $$
 begin
-  if lastFailedAt < now() - lockMinutes * interval '1 minute' then
+  if lockedUntil > now() then
+    nextFailedCount := failedCount;
+    nextLockedUntil := lockedUntil;
+  elsif lastFailedAt < now() - lockMinutes * interval '1 minute' then
     nextFailedCount := 1;
     nextLockedUntil := null;
   elsif failedCount + 1 >= maxFailures then

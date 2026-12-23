@@ -24,12 +24,15 @@ passed to the `authorize` hook and is not stored.
 
 ## The Lock Rule
 
-`identity.countFailure(failedCount, lastFailedAt, maxFailures, lockMinutes)`
+`identity.countFailure(failedCount, lastFailedAt, lockedUntil, maxFailures, lockMinutes)`
 is a Postgres function that `@elements/password` and `@elements/two-factor`
-both call when they count a wrong password or a wrong code. It returns
-`nextFailedCount` and `nextLockedUntil`, the two values the caller stores
-after one more failure:
+both call when they count a wrong password or a wrong code. The first three
+arguments are the values the caller has stored. It returns `nextFailedCount`
+and `nextLockedUntil`, the two values the caller stores after one more
+failure:
 
+- When `lockedUntil` is in the future, both values are returned as they are
+  stored. No failure shortens or removes a lock.
 - When `lastFailedAt` is more than `lockMinutes` ago, the count starts again
   at 1 and there is no lock.
 - When the failure is number `maxFailures`, the count goes to 0 and
@@ -37,7 +40,9 @@ after one more failure:
 - Otherwise the count goes up by 1 and there is no lock.
 
 The rule is written in this one function, so a change to the rule changes
-both packages.
+both packages. A caller checks the lock, checks the answer and stores the
+two values while it holds a lock on the row it counts in, so wrong answers
+sent at the same moment are counted one after the other.
 
 ## The session
 
