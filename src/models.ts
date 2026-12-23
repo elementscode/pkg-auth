@@ -17,7 +17,11 @@ export interface User {
   email: string;
   name: string;
 
-  /** A check names the roles it requires and the user needs every one. */
+  /**
+   * The names of the roles the user holds, in name order, read from
+   * identity.userRoles. A check names the roles it requires and the user
+   * needs every one.
+   */
   roles: string[];
 
   /** Set when the user may no longer sign in. */
@@ -28,6 +32,8 @@ export interface User {
 export interface NewUser {
   email: string;
   name: string;
+
+  /** Role names. One that does not exist yet is created. */
   roles?: string[];
 }
 
@@ -41,8 +47,8 @@ export function isEmail(email: string): boolean {
 }
 
 /**
- * Roles as they are stored: trimmed, without empty names or repeats, in the
- * order given.
+ * Role names as they are stored: trimmed, without empty names or repeats, in
+ * the order given.
  */
 export function normalizeRoles(roles: string[]): string[] {
   const kept: string[] = [];

@@ -8,14 +8,42 @@ is (`@elements/password`, `@elements/two-factor`) and then call `signIn`.
 
 Schema `identity`.
 
-- `identity.users`: `id`, `createdAt`, `updatedAt`, `email` (unique, stored
-  lowercased), `name`, `roles` (`text[]`), `disabledAt`.
+| Table | Columns | Keys and references |
+|---|---|---|
+| `identity.users` | `id`, `createdAt`, `updatedAt`, `email`, `name`, `disabledAt` | Primary key `id`. `email` is unique, and a check refuses an email that is not trimmed and lowercased. `name` has no default. |
+| `identity.roles` | `id`, `createdAt`, `updatedAt`, `name` | Primary key `id`. `name` is unique, and a check refuses an empty name and a name with spaces around it. |
+| `identity.userRoles` | `userId`, `roleId`, `createdAt`, `updatedAt` | Primary key `(userId, roleId)`. `userId` references `identity.users` with `on delete cascade`. `roleId` references `identity.roles` with `on delete restrict`, so Postgres refuses to delete a role that a user holds. |
+
+A role is a row of `identity.roles`. A user holds a role when
+`identity.userRoles` has a row with the user's id and the role's id. The
+functions take and return role names. `User.roles` is the list of names of
+the roles the user holds, in name order.
+
+The package has no enum column. `IdentityAction` is a TypeScript enum that is
+passed to the `authorize` hook and is not stored.
+
+## The Lock Rule
+
+`identity.countFailure(failedCount, lastFailedAt, maxFailures, lockMinutes)`
+is a Postgres function that `@elements/password` and `@elements/two-factor`
+both call when they count a wrong password or a wrong code. It returns
+`nextFailedCount` and `nextLockedUntil`, the two values the caller stores
+after one more failure:
+
+- When `lastFailedAt` is more than `lockMinutes` ago, the count starts again
+  at 1 and there is no lock.
+- When the failure is number `maxFailures`, the count goes to 0 and
+  `nextLockedUntil` is `lockMinutes` from now.
+- Otherwise the count goes up by 1 and there is no lock.
+
+The rule is written in this one function, so a change to the rule changes
+both packages.
 
 ## The session
 
 The session holds the id of the signed-in user and nothing else. `signIn`
 calls `session.login(user.id)`. The user's name and roles are read from
-`identity.users` each time `currentUser()`, `requireUser()` or
+the database each time `currentUser()`, `requireUser()` or
 `requireRoles()` is called, so a role that is removed, or a user who is
 disabled, is refused on the next request on every device. An app reads the
 user through these functions and edits no session type file.
@@ -25,6 +53,11 @@ user through these functions and edits no session type file.
 A check names the roles it requires, and the user needs every one of them.
 `requireRoles(["employee", "finance"])` passes for a user whose roles include
 both.
+
+`createUser` and `setRoles` take role names. A name that is not a row of
+`identity.roles` yet becomes one in the same transaction. `listRoles()`
+returns the name of every role. A role stays in `identity.roles` after the
+last user loses it.
 
 ## configure
 
@@ -65,11 +98,12 @@ All have the `@server` build tag. Import them from `@elements/identity`.
 
 | Function | Result |
 |---|---|
-| `createUser({ email, name, roles? }): User` | Adds a user. Throws a `ValidationError` for a bad email or one that exists. |
+| `createUser({ email, name, roles? }): User` | Adds a user with the roles named, and creates a role that does not exist yet. Throws a `ValidationError` for a bad email or one that exists. |
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |
-| `setRoles(userId, roles): User` | Replaces a user's roles. Roles are read from the user's row on every call, so the new roles apply on the user's next request on every device. |
+| `listRoles(): string[]` | The name of every role, in name order. |
+| `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws a `NotFoundError` for an id that is not a user. Roles are read from the database on every call, so the new roles apply on the user's next request on every device. |
 | `currentUser(): User \| undefined` | The signed-in user. Undefined when nobody is signed in or the user is disabled. |
 | `requireUser(): User` | The signed-in user. Throws `AuthError` (401) without one. |
 | `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
@@ -91,10 +125,13 @@ The package has no `<html>` page and no router. Each page is a folder with a
 `load(req, res)` is the default export of `@elements/identity/pages/users`,
 and `UsersData` is exported from the same file. `<Users>` is exported from
 `@elements/identity/pages/users/template` and takes one attribute, `data`.
-`UsersData` has a `title` for the app's `<title>`.
+`UsersData` has a `title` for the app's `<title>`, `users` from `listUsers()`
+and `roles` from `listRoles()`.
 
-`<Users>` lists every user with a box to edit their roles, as role names
-separated by commas. Saving calls the package's `saveRoles` RPC function,
+`<Users>` lists every user with a `TagsInput` from `@elements/ui` that holds
+the user's roles. The box suggests the roles in `data.roles` as the person
+types, and a name that is not a role yet can be typed and added. Saving
+creates the role. Saving calls the package's `saveRoles` RPC function,
 which calls `authorize` first with `IdentityAction.ManageRoles`.
 
 `UserMenu` from `@elements/identity/templates/user-menu` shows the user's name

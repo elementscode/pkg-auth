@@ -1,10 +1,45 @@
-import { AuthError, ForbiddenError, ValidationError, db, session } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, ValidationError, db, session } from "@elements/app";
 import { reportSignIn, reportSignOut } from "./configure";
 import { NewUser, User, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
 
+/*
+ * Makes the roles of a user exactly the names given. A name that is not a
+ * row of identity.roles yet becomes one. Called inside a transaction.
+ */
+function writeRoles(userId: string, names: string[]): void {
+  db.query`
+    insert into identity.roles (
+      name
+    )
+    select unnest(${names}::text[])
+    on conflict (name) do nothing
+  `;
+
+  db.query`
+    delete from identity.userRoles ur
+    using identity.roles r
+    where r.id = ur.roleId
+      and ur.userId = ${userId}
+      and r.name <> all(${names}::text[])
+  `;
+
+  db.query`
+    insert into identity.userRoles (
+      userId,
+      roleId
+    )
+    select
+      ${userId}::uuid,
+      r.id
+    from identity.roles r
+    where r.name = any(${names}::text[])
+    on conflict (userId, roleId) do nothing
+  `;
+}
+
 /**
  * Adds a user. The email is stored lowercased, and an email that is already
- * a user is refused.
+ * a user is refused. A role that does not exist yet is created.
  *
  * @server
  */
@@ -20,57 +55,77 @@ export function createUser(user: NewUser): User {
       throw new ValidationError({ email: ["A user with this email already exists."] });
     }
 
-    return db.query<User>`
+    const created = db.query<{ id: string }>`
       insert into identity.users (
         email,
-        name,
-        roles
+        name
       ) values (
         ${email},
-        ${user.name.trim()},
-        ${normalizeRoles(user.roles ?? [])}::text[]
+        ${user.name.trim()}
       )
-      returning
-        id,
-        createdAt,
-        updatedAt,
-        email,
-        name,
-        roles,
-        disabledAt
+      returning id
     `.firstOrThrow();
+
+    writeRoles(created.id, normalizeRoles(user.roles ?? []));
+
+    return findUserOrThrow(created.id);
   });
 }
+
+/*
+ * Each select below reads a user with the names of the roles they hold, in
+ * name order, joined from identity.userRoles and identity.roles.
+ */
 
 /** @server */
 export function findUser(id: string): User | undefined {
   return db.query<User>`
     select
-      id,
-      createdAt,
-      updatedAt,
-      email,
-      name,
-      roles,
-      disabledAt
-    from identity.users
-    where id = ${id}
+      u.id,
+      u.createdAt,
+      u.updatedAt,
+      u.email,
+      u.name,
+      coalesce((
+        select array_agg(r.name order by r.name)
+        from identity.userRoles ur
+        join identity.roles r on r.id = ur.roleId
+        where ur.userId = u.id
+      ), '{}'::text[]) as roles,
+      u.disabledAt
+    from identity.users u
+    where u.id = ${id}
   `.first() ?? undefined;
+}
+
+function findUserOrThrow(id: string): User {
+  const user = findUser(id);
+
+  if (!user) {
+    throw new NotFoundError("No user has this id.");
+  }
+
+  return user;
 }
 
 /** @server */
 export function findUserByEmail(email: string): User | undefined {
   return db.query<User>`
     select
-      id,
-      createdAt,
-      updatedAt,
-      email,
-      name,
-      roles,
-      disabledAt
-    from identity.users
-    where email = ${normalizeEmail(email)}
+      u.id,
+      u.createdAt,
+      u.updatedAt,
+      u.email,
+      u.name,
+      coalesce((
+        select array_agg(r.name order by r.name)
+        from identity.userRoles ur
+        join identity.roles r on r.id = ur.roleId
+        where ur.userId = u.id
+      ), '{}'::text[]) as roles,
+      u.disabledAt
+    from identity.users u
+    where u.email = ${normalizeEmail(email)}
   `.first() ?? undefined;
 }
 
@@ -82,42 +137,62 @@ export function findUserByEmail(email: string): User | undefined {
 export function listUsers(): User[] {
   return db.query<User>`
     select
-      id,
-      createdAt,
-      updatedAt,
-      email,
-      name,
-      roles,
-      disabledAt
-    from identity.users
-    order by createdAt, id
+      u.id,
+      u.createdAt,
+      u.updatedAt,
+      u.email,
+      u.name,
+      coalesce((
+        select array_agg(r.name order by r.name)
+        from identity.userRoles ur
+        join identity.roles r on r.id = ur.roleId
+        where ur.userId = u.id
+      ), '{}'::text[]) as roles,
+      u.disabledAt
+    from identity.users u
+    order by u.createdAt, u.id
   `.all();
 }
 
 /**
- * Replaces the roles of a user and returns the user. The session holds only
- * the user's id, and the roles are read from the user's row on every call,
- * so the new roles apply on the user's next request on every device.
+ * The name of every role, in name order. A role exists once createUser or
+ * setRoles has been given its name.
+ *
+ * @server
+ */
+export function listRoles(): string[] {
+  return db.query<{ name: string }>`
+    select name
+    from identity.roles
+    order by name
+  `.all().map((role) => role.name);
+}
+
+/**
+ * Replaces the roles of a user and returns the user. A role that does not
+ * exist yet is created. The session holds only the user's id, and the roles
+ * are read from the database on every call, so the new roles apply on the
+ * user's next request on every device.
  *
  * @server
  */
 export function setRoles(userId: string, roles: string[]): User {
   return db.tx(() => {
-    const user = db.query<User>`
-      update identity.users
-      set roles = ${normalizeRoles(roles)}::text[]
+    // The lock makes two calls for one user run one after the other.
+    const found = !db.query`
+      select 1
+      from identity.users
       where id = ${userId}
-      returning
-        id,
-        createdAt,
-        updatedAt,
-        email,
-        name,
-        roles,
-        disabledAt
-    `.firstOrThrow("No user has this id.");
+      for update
+    `.empty();
 
-    return user;
+    if (!found) {
+      throw new NotFoundError("No user has this id.");
+    }
+
+    writeRoles(userId, normalizeRoles(roles));
+
+    return findUserOrThrow(userId);
   });
 }
 
@@ -160,8 +235,8 @@ export function requireUser(): User {
 /**
  * The signed-in user, who must have every role named. Throws an AuthError,
  * status 401, when nobody is signed in, and a ForbiddenError, status 403,
- * when the user lacks one of the roles. The roles are read from the user's
- * row on every call, so a role that was removed is refused on the next
+ * when the user lacks one of the roles. The roles are read from the
+ * database on every call, so a role that was removed is refused on the next
  * request.
  *
  * @server

@@ -5,6 +5,7 @@ export {
   currentUser,
   findUser,
   findUserByEmail,
+  listRoles,
   listUsers,
   requireRoles,
   requireUser,

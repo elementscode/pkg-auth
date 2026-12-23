@@ -6,6 +6,7 @@ import {
   currentUser,
   findUser,
   findUserByEmail,
+  listRoles,
   listUsers,
   requireRoles,
   requireUser,
@@ -37,13 +38,14 @@ function refuse(action: IdentityAction): (asked: IdentityAction) => void {
 }
 
 test("identity", () => {
-  test("createUser stores the email lowercased and the roles without repeats", () => {
+  test("createUser stores the email lowercased and the roles without repeats, in name order", () => {
     const email = uniqueEmail("Ada").toUpperCase();
-    const user = createUser({ email: `  ${email} `, name: " Ada ", roles: ["employee", " finance ", "employee", ""] });
+    const user = createUser({ email: `  ${email} `, name: " Ada ", roles: ["finance", " employee ", "finance", ""] });
 
     equal(user.email, email.toLowerCase());
     equal(user.name, "Ada");
     equal(user.roles, ["employee", "finance"]);
+    equal(findUser(user.id)?.roles, ["employee", "finance"]);
     equal(user.disabledAt, null);
   });
 
@@ -82,12 +84,131 @@ test("identity", () => {
   test("setRoles replaces the roles of a user", () => {
     const user = makeUser("linus", ["employee"]);
 
-    equal(setRoles(user.id, ["finance", "admin"]).roles, ["finance", "admin"]);
-    equal(findUser(user.id)?.roles, ["finance", "admin"]);
+    equal(setRoles(user.id, ["finance", "admin"]).roles, ["admin", "finance"]);
+    equal(findUser(user.id)?.roles, ["admin", "finance"]);
+    equal(findUserByEmail(user.email)?.roles, ["admin", "finance"]);
+    equal(listUsers().find((each) => each.id === user.id)?.roles, ["admin", "finance"]);
+    equal(setRoles(user.id, []).roles, []);
 
     throws(() => {
       setRoles("00000000-0000-7000-8000-000000000000", ["employee"]);
     });
+  });
+
+  test("setRoles creates a role that does not exist yet, once, and listRoles names every role in name order", () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const zebra = `zebra-${suffix}`;
+    const apple = `apple-${suffix}`;
+    const first = makeUser("role-first");
+    const second = makeUser("role-second", [zebra]);
+
+    equal(listRoles().includes(apple), false);
+
+    setRoles(first.id, [zebra, ` ${apple} `, zebra]);
+    setRoles(second.id, [apple]);
+
+    const names = listRoles();
+
+    equal(names.filter((name) => name === zebra).length, 1);
+    equal(names.filter((name) => name === apple).length, 1);
+    equal(names.indexOf(apple) < names.indexOf(zebra), true);
+    equal([...names].sort(), names);
+
+    // A role stays a role after the last user loses it.
+    setRoles(first.id, []);
+
+    equal(listRoles().includes(zebra), true);
+    equal(findUser(first.id)?.roles, []);
+    equal(findUser(second.id)?.roles, [apple]);
+  });
+
+  test("the database refuses a repeated role name, a role name with spaces around it, and a role given twice to a user", () => {
+    const name = `auditor-${crypto.randomUUID().slice(0, 8)}`;
+    const user = makeUser("constraints", [name]);
+
+    throws(() => {
+      db.query`insert into identity.roles (name) values (${name})`;
+    });
+
+    throws(() => {
+      db.query`insert into identity.roles (name) values (${` ${name}-spaced `})`;
+    });
+
+    throws(() => {
+      db.query`insert into identity.roles (name) values ('')`;
+    });
+
+    throws(() => {
+      db.query`
+        insert into identity.userRoles (userId, roleId)
+        select ${user.id}::uuid, id
+        from identity.roles
+        where name = ${name}
+      `;
+    });
+  });
+
+  test("the database refuses to delete a role a user holds, and removes a user's roles with the user", () => {
+    const name = `keeper-${crypto.randomUUID().slice(0, 8)}`;
+    const user = makeUser("cascade", [name]);
+
+    throws(() => {
+      db.query`delete from identity.roles where name = ${name}`;
+    });
+
+    db.query`delete from identity.users where id = ${user.id}`;
+
+    equal(db.query`
+      select 1
+      from identity.userRoles ur
+      join identity.roles r on r.id = ur.roleId
+      where r.name = ${name}
+    `.empty(), true);
+
+    db.query`delete from identity.roles where name = ${name}`;
+
+    equal(listRoles().includes(name), false);
+  });
+
+  test("the database refuses an email that is not lowercased, and a user with no name column value", () => {
+    throws(() => {
+      db.query`insert into identity.users (email, name) values (${uniqueEmail("UPPER")}, 'Upper')`;
+    });
+
+    throws(() => {
+      db.query`insert into identity.users (email) values (${uniqueEmail("noname")})`;
+    });
+  });
+
+  test("identity.countFailure counts a failure, locks at the limit, and starts again after the lock time", () => {
+    interface Next {
+      nextFailedCount: number;
+      locked: boolean;
+      minutes: number | null;
+    }
+
+    function count(failedCount: number, minutesAgo: number | null): Next {
+      return db.query<Next>`
+        select
+          f.nextFailedCount,
+          f.nextLockedUntil is not null as locked,
+          round(extract(epoch from f.nextLockedUntil - now()) / 60)::int as minutes
+        from identity.countFailure(
+          ${failedCount}::int,
+          now() - ${minutesAgo}::int * interval '1 minute',
+          5,
+          15
+        ) f
+      `.firstOrThrow();
+    }
+
+    equal(count(0, 0), { nextFailedCount: 1, locked: false, minutes: null });
+    equal(count(3, 1), { nextFailedCount: 4, locked: false, minutes: null });
+    equal(count(4, 1), { nextFailedCount: 0, locked: true, minutes: 15 });
+    equal(count(4, 16), { nextFailedCount: 1, locked: false, minutes: null });
+
+    // A row that has never failed has no time of a last failure.
+    equal(count(0, null), { nextFailedCount: 1, locked: false, minutes: null });
   });
 
   test("setRoles applies to the signed-in user on the next call, with no new sign in", () => {
@@ -216,10 +337,11 @@ test("identity", () => {
 
   test("the users page lists each user with their roles", () => {
     const user = makeUser("frances", ["employee", "finance"]);
-    const page = new Users({ data: { title: "Users", users: [user] } }).toHtml();
+    const page = new Users({ data: { title: "Users", users: [user], roles: ["admin", "employee", "finance"] } }).toHtml();
 
     equal(page.includes(user.email), true);
-    equal(page.includes("employee, finance"), true);
+    equal(page.includes("employee"), true);
+    equal(page.includes("finance"), true);
     equal(page.includes("<html"), false);
   });
 
@@ -237,6 +359,7 @@ test("identity", () => {
     configure();
 
     equal(data.users.some((each) => each.id === user.id), true);
+    equal(data.roles, listRoles());
   });
 
   test("saveRoles refuses without an authorize hook", () => {

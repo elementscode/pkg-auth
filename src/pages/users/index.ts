@@ -1,7 +1,7 @@
 import { Request, Response } from "@elements/app";
 import { authorize } from "../../configure";
 import { IdentityAction, User } from "../../models";
-import { listUsers } from "../../services";
+import { listRoles, listUsers } from "../../services";
 
 /** What the users page shows. */
 export interface UsersData {
@@ -10,6 +10,9 @@ export interface UsersData {
 
   /** Every user, with their roles. */
   users: User[];
+
+  /** The name of every role that exists, in name order, for the role editor to offer. */
+  roles: string[];
 }
 
 /**
@@ -24,5 +27,6 @@ export default function load(req: Request, res: Response): UsersData {
   return {
     title: "Users",
     users: listUsers(),
+    roles: listRoles(),
   };
 }

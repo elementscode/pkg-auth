@@ -1,29 +1,40 @@
 import "./style.css";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
-import { Input } from "@elements/ui/input";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { TagsInput } from "@elements/ui/tags-input";
 import { User } from "../../models";
 import type { UsersData } from "./index";
 import { saveRoles } from "../../rpc";
 
-/** One row of the list: the user and the text in its roles box. */
+/** One row of the list: the user and the role names in its roles box. */
 export interface UserRolesRow {
   user: User;
-  roles: string;
+  roles: string[];
   saved: boolean;
   error: string;
 }
 
 export function toRows(users: User[]): UserRolesRow[] {
-  return users.map((user) => ({ user, roles: user.roles.join(", "), saved: false, error: "" }));
+  return users.map((user) => ({ user, roles: [...user.roles], saved: false, error: "" }));
 }
 
-/* The roles box holds role names separated by commas. */
-function onSave(row: UserRolesRow): void {
+/*
+ * Saves the role names in a row's box. A name typed for the first time
+ * becomes a role, so it is added to the roles every box offers.
+ */
+function onSave(row: UserRolesRow, offered: string[]): void {
   try {
-    row.user = saveRoles(row.user.id, row.roles.split(","));
-    row.roles = row.user.roles.join(", ");
+    row.user = saveRoles(row.user.id, row.roles);
+    row.roles = [...row.user.roles];
+
+    for (const role of row.user.roles) {
+      if (!offered.includes(role)) {
+        offered.push(role);
+        offered.sort();
+      }
+    }
+
     row.saved = true;
     row.error = "";
   } catch (err: any) {
@@ -34,13 +45,15 @@ function onSave(row: UserRolesRow): void {
 
 /**
  * The whole content of the users page: a heading, and every user with a box
- * to edit their roles, as role names separated by commas. Saving calls the
- * package's `saveRoles`, which the app's `authorize` hook guards. `data` is
- * what the page's `load` returns.
+ * to edit their roles. The box offers the roles that exist, and a name typed
+ * into it becomes a new role when it is saved. Saving calls the package's
+ * `saveRoles`, which the app's `authorize` hook guards. `data` is what the
+ * page's `load` returns.
  */
 <Users (
   data: UsersData,
   private rows: UserRolesRow[] = toRows(data.users),
+  private offered: string[] = [...data.roles],
 )>
   <section class="identity-users stack is-xl">
     <header class="stack is-xs">
@@ -66,12 +79,12 @@ function onSave(row: UserRolesRow): void {
           </TableCell>
           <TableCell class="identity-user-email">{row.user.email}</TableCell>
           <TableCell>
-            <Input value={row.roles} size="sm" aria-label={`Roles of ${row.user.email}`} placeholder="employee, finance" />
+            <TagsInput value={row.roles} suggestions={offered} blurBehavior="add" aria-label={`Roles of ${row.user.email}`} placeholder="Add a role" />
             <p class="identity-user-error" role="alert" e:if={row.error}>{row.error}</p>
           </TableCell>
           <TableCell align="end">
             <span class="identity-user-saved" e:if={row.saved}>Saved</span>
-            <Button size="sm" onclick={() => onSave(row)}>Save</Button>
+            <Button size="sm" onclick={() => onSave(row, offered)}>Save</Button>
           </TableCell>
         </tr>
       </tbody>
