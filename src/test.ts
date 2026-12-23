@@ -29,11 +29,13 @@ function makeUser(name: string, roles: string[] = []): User {
 }
 
 /** An authorize hook that throws for one action and allows the others. */
-function refuse(action: IdentityAction): (asked: IdentityAction) => void {
+function refuse(action: IdentityAction): (asked: IdentityAction) => boolean {
   return (asked) => {
     if (asked === action) {
       throw new ForbiddenError("refused");
     }
+
+    return true;
   };
 }
 
@@ -388,7 +390,7 @@ test("identity", () => {
     configure();
     throws(() => load(req, {} as Response));
 
-    configure({}, { authorize: () => {} });
+    configure({}, { authorize: () => true });
 
     const data = load(req, {} as Response);
 

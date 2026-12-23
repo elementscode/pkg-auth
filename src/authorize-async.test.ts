@@ -6,6 +6,9 @@ import { createUser, findUser } from "./services";
 
 const REFUSED = "refused after a wait";
 
+/* The message of the ForbiddenError that authorize throws when the hook did not return true. */
+const NO_ACCESS = "You do not have access to this.";
+
 /** The message of what the call throws, or "" when it throws nothing. */
 async function thrown(call: () => unknown): Promise<string> {
   try {
@@ -34,6 +37,57 @@ test("an async authorize hook", () => {
 
     equal(await thrown(() => load({} as Request, {} as Response)), REFUSED);
     equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), REFUSED);
+    equal(findUser(user.id)?.roles, ["employee"]);
+
+    configure();
+  });
+
+  test("a hook that returns nothing refuses the users page and saveRoles", async () => {
+    const user = createUser({ email: "grace.nothing@example.test", name: "Grace", roles: ["employee"] });
+
+    // The hook's type asks for a boolean. A hook written before that returns nothing.
+    configure({}, { authorize: (() => {}) as unknown as () => boolean });
+
+    equal(await thrown(() => load({} as Request, {} as Response)), NO_ACCESS);
+    equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), NO_ACCESS);
+    equal(findUser(user.id)?.roles, ["employee"]);
+
+    configure();
+  });
+
+  test("an async hook that returns true allows the users page and saveRoles", async () => {
+    const user = createUser({ email: "joan.true@example.test", name: "Joan", roles: ["employee"] });
+
+    configure({}, {
+      authorize: async () => {
+        await Promise.resolve();
+
+        return true;
+      },
+    });
+
+    const data = load({} as Request, {} as Response);
+    const saved = saveRoles(user.id, ["employee", "admin"]);
+
+    configure();
+
+    equal(data.users.some((each) => each.id === user.id), true);
+    equal(saved.roles, ["admin", "employee"]);
+  });
+
+  test("an async hook that returns false refuses the users page and saveRoles", async () => {
+    const user = createUser({ email: "mary.false@example.test", name: "Mary", roles: ["employee"] });
+
+    configure({}, {
+      authorize: async () => {
+        await Promise.resolve();
+
+        return false;
+      },
+    });
+
+    equal(await thrown(() => load({} as Request, {} as Response)), NO_ACCESS);
+    equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), NO_ACCESS);
     equal(findUser(user.id)?.roles, ["employee"]);
 
     configure();

@@ -28,10 +28,11 @@ export interface IdentityHooks {
 
   /**
    * Decides whether the current session may take an action in identity's
-   * own pages, the user list and the role editor. It is given the action and
-   * throws to refuse. With no `authorize` passed, they refuse.
+   * own pages, the user list and the role editor. It is given the action
+   * and allows it by returning `true`. Any other value refuses, and so does
+   * a throw. With no `authorize` passed, they refuse.
    */
-  authorize?: (action: IdentityAction) => unknown;
+  authorize?: (action: IdentityAction) => boolean | Promise<boolean>;
 }
 
 const DEFAULTS: Required<IdentityOptions> = {
@@ -68,7 +69,10 @@ export function identityOptions(): Required<IdentityOptions> {
 
 /**
  * Throws unless the app's `authorize` hook allows the current session to
- * take the action.
+ * take the action. The hook allows by returning `true`. With no hook, or a
+ * hook that returns anything else, it throws a ForbiddenError. What the
+ * hook throws, such as an AuthError for a person who is not signed in, is
+ * thrown as it is.
  *
  * @server
  * @redirect to=authorizeAsync
@@ -83,7 +87,9 @@ export async function authorizeAsync(action: IdentityAction): Promise<void> {
     throw new ForbiddenError("@elements/identity: pass an authorize function to identity.configure() to allow access.");
   }
 
-  await hooks.authorize(action);
+  if ((await hooks.authorize(action)) !== true) {
+    throw new ForbiddenError("You do not have access to this.");
+  }
 }
 
 /**

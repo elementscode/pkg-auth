@@ -79,7 +79,7 @@ configure(opts?: IdentityOptions, hooks?: IdentityHooks): void
 |---|---|---|
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
-| `authorize` | `(action: IdentityAction) => unknown` | Decides who may open the users page and save roles. It is given the action and throws to refuse. Without it both throw a `ForbiddenError`. |
+| `authorize` | `(action: IdentityAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. It is given the action and must return `true` to allow it. Any other value, and no hook, throw a `ForbiddenError`. What the hook throws is thrown as it is, so an `AuthError` still sends a person who is not signed in to sign in. |
 
 A hook may query the database. The package awaits each hook.
 
@@ -162,9 +162,15 @@ identity.configure(config.identity, {
         identity.requireRoles(["owner"]);
         break;
     }
+
+    return true;
   },
 });
 ```
+
+`requireRoles` throws when the user lacks a role. The hook returns `true`
+after it, because the package allows the action only when the hook returns
+`true`.
 
 The users page is a page of the app, in the app's own layout:
 
