@@ -48,6 +48,7 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/users/template.ehtml
+import "#app/shared/styles/page.css";
 import type { UsersData } from "@elements/auth/pages/users";
 import { Users } from "@elements/auth/pages/users/template";
 
