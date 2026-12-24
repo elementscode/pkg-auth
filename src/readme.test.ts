@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, equal, test, throws } from "@elements/app";
+import { AuthError, ForbiddenError, Request, Response, equal, test, throws } from "@elements/app";
 import * as auth from "./index";
 import load from "./pages/users";
 import { saveRoles } from "./rpc";
@@ -57,8 +57,8 @@ test("the readme's authorize hooks", () => {
   // The Setup example: the owner and nobody else, for both actions.
   configureAsSetupDoes();
 
-  equal(throws(open) instanceof ForbiddenError, true);
-  equal(throws(save) instanceof ForbiddenError, true);
+  equal(throws(open) instanceof AuthError, true);
+  equal(throws(save) instanceof AuthError, true);
 
   for (const user of [customer, staff]) {
     auth.signIn(user.id);
@@ -74,8 +74,8 @@ test("the readme's authorize hooks", () => {
   configureAsHooksDoes();
 
   auth.signOut();
-  equal(throws(open) instanceof ForbiddenError, true);
-  equal(throws(save) instanceof ForbiddenError, true);
+  equal(throws(open) instanceof AuthError, true);
+  equal(throws(save) instanceof AuthError, true);
 
   auth.signIn(customer.id);
   equal(throws(open) instanceof ForbiddenError, true);

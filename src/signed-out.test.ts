@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, db, equal, test, throws } from "@elements/app";
+import { AuthError, Request, Response, db, equal, test, throws } from "@elements/app";
 import { configure } from "./configure";
 import load from "./pages/users";
 import * as rpc from "./rpc";
@@ -55,8 +55,8 @@ test("with nobody signed in", () => {
     for (const name of Object.keys(calls)) {
       const error = throws(calls[name]);
 
-      equal(error instanceof ForbiddenError, true, `${name} refuses with a ForbiddenError`);
-      equal(error.message, "", `${name} refuses with no message`);
+      equal(error instanceof AuthError, true, `${name} refuses with an AuthError`);
+      equal((error as AuthError).statusCode, 401, `${name} answers 401`);
     }
 
     equal(asked, 0, "the hook was not called");
@@ -64,6 +64,16 @@ test("with nobody signed in", () => {
     equal(findUser(user.id)?.roles, []);
 
     configure();
+  });
+
+  test("with no hook configured, nobody signed in is still answered with an AuthError", () => {
+    const calls = { ...PAGES, ...rpcCalls("00000000-0000-7000-8000-000000000000") };
+
+    configure();
+
+    for (const name of Object.keys(calls)) {
+      equal(throws(calls[name]) instanceof AuthError, true, name);
+    }
   });
 
   test("a disabled user who is still signed in is nobody: the hook is not asked", () => {
@@ -88,7 +98,7 @@ test("with nobody signed in", () => {
     });
 
     for (const name of Object.keys(calls)) {
-      equal(throws(calls[name]) instanceof ForbiddenError, true, `${name} refuses`);
+      equal(throws(calls[name]) instanceof AuthError, true, `${name} refuses`);
     }
 
     equal(asked, 0);
