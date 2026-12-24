@@ -1,13 +1,10 @@
 # @elements/auth
 
-The users of an app, the functions that say who is signed in, and the
-checks a route or an `@rpc` function calls. Other packages prove who a person
-is (`@elements/auth-password`, `@elements/auth-two-factor`) and then call `signIn`.
+The users and roles of an app, the functions that say who is signed in, and
+a page that lists the users and edits their roles. `@elements/auth-password`
+and `@elements/auth-two-factor` prove who a person is and then call `signIn`.
 
 ## Integration
-
-The examples are copied from the scaffold `apps/services`, except where
-a line says otherwise.
 
 ### Install
 
@@ -17,200 +14,89 @@ elements install @elements/auth
 
 ### Config Keys
 
-The package reads no key of the app's `config.jsoc`, so the app has no `auth`
-section. Where the users page is, where the sign-in page is and where a
-person goes after signing in are routes and links in the app's own code.
+The package reads no key of `config.jsoc`.
 
 ### Setup
 
-The call goes in `setup/packages.ts`, which the web server, the job worker
-and tests all run. It takes the hooks and nothing else.
-
 ```ts setup/packages.ts
 import * as auth from "@elements/auth";
-import { authorizeAuth } from "#app/shared/guard";
 
 auth.configure({
-  authorize: authorizeAuth,
+  authorize: () => auth.currentUser() !== undefined,
 });
 ```
 
+This `authorize` allows every signed-in user to open the users page and save
+roles. Hooks below has the check by role.
+
 ### Routes
 
-The package has one page, the users page. The app shows it from a page of its
-own, which holds `<html>` and the app's layout. `shellFor`, `Shell`,
-`SiteLayout` and the favicon are files of `apps/services`.
-
-```ts app/pages/users/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/auth/pages/users";
-import { shellFor } from "#app/shared/shell";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    shell: shellFor(req),
-    data: load(req, res),
-  });
-}
-```
-
-```ehtml app/pages/users/template.ehtml
-import "./style.css";
-import favicon from "#app/shared/assets/favicons/favicon.svg";
-import type { UsersData } from "@elements/auth/pages/users";
-import { Users } from "@elements/auth/pages/users/template";
-import { Shell } from "#app/shared/site";
-import { SiteLayout } from "#app/shared/templates/site-layout";
-
-<html lang="en" class="page-users" (
-  shell: Shell = { sidebarOpen: true, userName: "" },
-  data: UsersData,
-)>
-  <head>
-    <title>{data.title}</title>
-    <meta name="description" content="Every user and their roles.">
-    <link rel="icon" type="image/svg+xml" href={favicon} />
-  </head>
-  <body>
-    <SiteLayout {shell} active="users">
-      <Users {data} />
-    </SiteLayout>
-  </body>
-</html>
-```
-
-The route goes in `index.ts`, at the path the app chooses. The package does
-not know the path. `<Users>` takes no `links`, because its only links are to
-the other pages of the list, and each is a query on the page the browser is
-on (`?page=2`).
+The package has one page, the users page, and it works by itself.
 
 ```ts index.ts
 import users from "#app/pages/users";
 
-app.route("/b/users", users);
+app.route("/users", users);
 ```
+
+```ts app/pages/users/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth/pages/users";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({ data: load(req, res) });
+}
+```
+
+```ehtml app/pages/users/template.ehtml
+import "#app/shared/styles/page.css";
+import type { UsersData } from "@elements/auth/pages/users";
+import { Users } from "@elements/auth/pages/users/template";
+
+<html lang="en" (
+  data: UsersData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <Users {data} />
+  </body>
+</html>
+```
+
+`<Users>` takes no `links`. Its links to the other pages of the list are
+queries on the address the browser is on, such as `?page=2`.
 
 ### Menu
 
-The menu entry, in the form of the menu list in
-`app/shared/templates/site-layout/index.ehtml`:
-
-```ts app/shared/templates/site-layout/index.ehtml
-{ page: "users", label: "Users", href: "/b/users", icon: "user-plus", audience: "owner" },
-```
+| Path | Label | Icon |
+|---|---|---|
+| `/users` | Users | `user-plus` |
 
 ### Hooks
 
-`authorize` decides who may open the users page and save roles. The package
-allows an action only when the hook returns `true`. The app keeps one table
-of roles for each action and checks it with `requireRoles`, which throws when
-nobody is signed in or a role is missing.
-
-```ts app/shared/access.ts
-/** The roles every page of the business application requires. */
-export const STAFF = ["staff"];
-
-/** The roles the users page requires. */
-export const OWNER = ["staff", "owner"];
-```
-
-```ts app/shared/guard.ts
-import * as auth from "@elements/auth";
-import { AuthAction } from "@elements/auth/models";
-import { OWNER, STAFF } from "./access";
-
-const AUTH: Record<AuthAction, string[]> = {
-  [AuthAction.ReadUsers]: OWNER,
-  [AuthAction.ManageRoles]: OWNER,
-};
-
-/** @server */
-export function authorizeAuth(action: AuthAction): boolean {
-  auth.requireRoles(AUTH[action]);
-
-  return true;
-}
-
-/** @server */
-export function requireStaff(): void {
-  auth.requireRoles(STAFF);
-}
-```
-
-Every other package's `authorize` hook is written the same way: a table typed
-`Record<<Package>Action, string[]>` and a function that calls
-`auth.requireRoles` and returns `true`.
-
-Another package reads the signed-in user through `currentUser`. The tasks
-package of `apps/services` gets the id of the signed-in user from this hook
-in `setup/packages.ts`:
+`authorize` is the one hook the package needs. This one allows a user who
+holds the `owner` role. `requireRoles` throws `AuthError` when nobody is
+signed in and `ForbiddenError` when the role is missing.
 
 ```ts setup/packages.ts
-currentUserId: () => auth.currentUser()?.id ?? null,
-```
-
-`onSignIn` is called after the session starts, and a throw refuses the sign
-in. `onSignOut` is called before the session ends. No scaffold passes
-them. This example is compiled and run by the package's test
-`src/readme.test.ts`:
-
-```ts setup/packages.ts
-import { ForbiddenError } from "@elements/app";
-
 auth.configure({
-  onSignIn: (user) => {
-    if (!user.roles.includes("staff")) {
-      throw new ForbiddenError();
-    }
-  },
+  authorize: () => {
+    auth.requireRoles(["owner"]);
 
-  onSignOut: (user) => {
-    console.log(`${user.email} signed out`);
+    return true;
   },
 });
 ```
 
-`@elements/auth-password` adds the sign-in, sign-up and reset pages, and
-`@elements/auth-two-factor` adds a code from an authenticator app. Both call
-`signIn` of this package.
+The `authorize` hook of every other `@elements` package is written the same
+way, with `auth.requireRoles` or `auth.currentUser`.
 
-### Middleware
-
-The app sends a person who is not signed in to the sign-in page with one
-middleware in `index.ts`. `isPublic`, `isBusiness` and `rememberDestination`
-are functions of `apps/services` in `app/shared/routes.ts`.
-
-```ts index.ts
-import { App, redirect, session } from "@elements/app";
-import { requireStaff } from "#app/shared/guard";
-import { isBusiness, isPublic, rememberDestination } from "#app/shared/routes";
-
-const app = new App();
-
-app.use((req, res, next) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-
-  if (isPublic(url.pathname)) {
-    next();
-
-    return;
-  }
-
-  if (!session.isLoggedIn()) {
-    rememberDestination(res, url.pathname + url.search);
-    redirect("/account/sign-in");
-
-    return;
-  }
-
-  if (isBusiness(url.pathname)) {
-    requireStaff();
-  }
-
-  next();
-});
-```
+The services scaffold shows this package in a full app:
+`apps/services/setup/packages.ts` and
+`apps/services/app/pages/users/template.ehtml`.
 
 ## Tables
 
@@ -218,138 +104,75 @@ Schema `auth`.
 
 | Table | Columns | Keys and references |
 |---|---|---|
-| `auth.users` | `id`, `createdAt`, `updatedAt`, `email`, `name`, `disabledAt` | Primary key `id`. `email` is unique, and a check refuses an email that is not trimmed and lowercased. `name` has no default. |
+| `auth.users` | `id`, `createdAt`, `updatedAt`, `email`, `name`, `disabledAt` | Primary key `id`, a UUID. `email` is unique, and a check refuses an email that is not trimmed and lowercased. |
 | `auth.roles` | `id`, `createdAt`, `updatedAt`, `name` | Primary key `id`. `name` is unique, and a check refuses an empty name and a name with spaces around it. |
-| `auth.userRoles` | `userId`, `roleId`, `createdAt`, `updatedAt` | Primary key `(userId, roleId)`. `userId` references `auth.users` with `on delete cascade`. `roleId` references `auth.roles` with `on delete restrict`, so Postgres refuses to delete a role that a user holds. |
+| `auth.userRoles` | `userId`, `roleId`, `createdAt`, `updatedAt` | Primary key `(userId, roleId)`. `userId` references `auth.users` with `on delete cascade`. `roleId` references `auth.roles` with `on delete restrict`. |
 
-A role is a row of `auth.roles`. A user holds a role when
-`auth.userRoles` has a row with the user's id and the role's id. The
-functions take and return role names. `User.roles` is the list of names of
-the roles the user holds, in name order.
-
-The package has no enum column. `AuthAction` is a TypeScript enum that is
-passed to the `authorize` hook and is not stored.
-
-## Lockout
+The package has no enum column. `User.roles` is the list of names of the
+roles the user holds, in name order.
 
 `auth.countFailure(failedCount, lastFailedAt, lockedUntil, maxFailures, lockMinutes)`
-is a Postgres function that `@elements/auth-password` and `@elements/auth-two-factor`
-both call when they count a wrong password or a wrong code. The first three
-arguments are the values the caller has stored. It returns `nextFailedCount`
-and `nextLockedUntil`, the two values the caller stores after one more
-failure:
+is a Postgres function that `@elements/auth-password` and
+`@elements/auth-two-factor` call to count a wrong password or a wrong code.
+It returns `nextFailedCount` and `nextLockedUntil`, the two values the caller
+stores after one more failure. Failure number `maxFailures` sets the count
+to 0 and a lock of `lockMinutes`. A failure more than `lockMinutes` after
+the one before starts the count again at 1. No failure shortens a lock.
 
-- When `lockedUntil` is in the future, both values are returned as they are
-  stored. No failure shortens or removes a lock.
-- When `lastFailedAt` is more than `lockMinutes` ago, the count starts again
-  at 1 and there is no lock.
-- When the failure is number `maxFailures`, the count goes to 0 and
-  `nextLockedUntil` is `lockMinutes` from now.
-- Otherwise the count goes up by 1 and there is no lock.
+## Hooks
 
-The rule is written in this one function, so a change to the rule changes
-both packages. A caller checks the lock, checks the answer and stores the
-two values while it holds a lock on the row it counts in, so wrong answers
-sent at the same moment are counted one after the other.
-
-## Session
-
-The session holds the id of the signed-in user and nothing else. `signIn`
-calls `session.login(user.id)`. The user's name and roles are read from
-the database each time `currentUser()`, `requireUser()` or
-`requireRoles()` is called, so a role that is removed, or a user who is
-disabled, is refused on the next request on every device. An app reads the
-user through these functions and edits no session type file.
-
-## Roles
-
-A check names the roles it requires, and the user needs every one of them.
-`requireRoles(["employee", "finance"])` passes for a user whose roles include
-both.
-
-`createUser` and `setRoles` take role names. A name that is not a row of
-`auth.roles` yet becomes one in the same transaction. `listRoles()`
-returns the name of every role. A role stays in `auth.roles` after the
-last user loses it.
-
-## Configuration
-
-```ts
-configure(hooks?: AuthHooks): void
-```
-
-The package has no options. It holds no path and no URL: the app's `index.ts`
-routes the users page, and the app's own middleware sends a signed-out
-person to its sign-in page.
+`configure(hooks?: AuthHooks): void` takes no options. The package awaits
+each hook, so a hook may query the database.
 
 | Hook | Type | Meaning |
 |---|---|---|
+| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. |
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
-| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. It is given the action and must return `true` to allow it. Any other value, and no hook, throw a `ForbiddenError`. What the hook throws is thrown as it is, so an `AuthError` still sends a person who is not signed in to sign in. |
-
-A hook may query the database. The package awaits each hook.
 
 ## Permissions
 
-`AuthAction` is an enum exported from `@elements/auth` and from
-`@elements/auth/models`. Each function below calls the `authorize` hook
-with its action as its first statement.
+`AuthAction` is exported from `@elements/auth` and `@elements/auth/models`.
 
 | Action | Allows | Functions that pass it |
 |---|---|---|
 | `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
-| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function the `Users` template calls |
+| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `<Users>` calls |
+
+## Pages
+
+`pages/users` holds `<Users>` and `UsersData`. `UsersData` has `title`, one
+page of `users` with `total`, `page`, `pageSize` and `pages`, and `roles`,
+the name of every role. Each row has a `TagsInput` with the user's roles. A
+name that is not a role yet can be typed, and saving creates the role.
 
 ## API
 
-All have the `@server` build tag. Import them from `@elements/auth`.
+Each function has the `@server` build tag and is imported from
+`@elements/auth`. An id is a UUID.
 
 | Function | Result |
 |---|---|
-| `createUser({ email, name, roles? }): User` | Adds a user with the roles named, and creates a role that does not exist yet. Throws a `ValidationError` for a bad email or one that exists. |
+| `createUser({ email, name, roles? }): User` | Adds a user with the roles named, and creates a role that does not exist yet. Throws `ValidationError` for a bad email or one that exists. |
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |
-| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page: `users`, `total`, `page`, `pageSize` and `pages`. |
-| `hasUsers(): boolean` | True when at least one user exists. It reads one row. |
-| `listRoles(): string[]` | The name of every role, in name order. |
-| `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws a `NotFoundError` for an id that is not a user. Roles are read from the database on every call, so the new roles apply on the user's next request on every device. |
+| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page. |
+| `hasUsers(): boolean` | True when at least one user exists. |
+| `listRoles(): string[]` | The name of every role, in name order. A role stays after the last user loses it. |
+| `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws `NotFoundError` for an id that is not a user. |
 | `currentUser(): User \| undefined` | The signed-in user. Undefined when nobody is signed in or the user is disabled. |
 | `requireUser(): User` | The signed-in user. Throws `AuthError` (401) without one. |
-| `requireRoles(roles): User` | The signed-in user, who must have every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
+| `requireRoles(roles): User` | The signed-in user, who must hold every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
 | `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
 | `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
 
-`@elements/auth/models` exports `User`, `NewUser`, `UsersPage`,
+The session holds the id of the signed-in user and nothing else.
+`currentUser`, `requireUser` and `requireRoles` read the user's name and
+roles from the database on each call, so a removed role or a disabled user
+is refused on the next request on every device.
+
+`@elements/auth/models` exports `AuthAction`, `User`, `NewUser`, `UsersPage`,
 `normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
-
-## Pages
-
-The package has no `<html>` page and no router. Each page is a folder with a
-`load` function and a template, and the app routes it from a page of its own.
-"Integration" at the top of this page has the app's page and its route.
-
-| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
-|---|---|---|---|---|
-| `pages/users` | `<Users>` | `UsersData` | `/b/users` | `authorize(AuthAction.ReadUsers)` |
-
-`load(req, res)` is the default export of `@elements/auth/pages/users`,
-and `UsersData` is exported from the same file. `<Users>` is exported from
-`@elements/auth/pages/users/template` and takes one attribute, `data`.
-`UsersData` has a `title` for the app's `<title>`, one
-page of `users` with `total`, `page`, `pageSize` and `pages` from
-`listUsersPage()`, and
-`roles` from `listRoles()`. The page is the `page` value of the query, and
-the links to the other pages are queries on the page the browser is on:
-`?page=2`. The path in the table is an example. The app's route decides it.
-
-`<Users>` draws a `PageHeader` with `data.title`, then a `TableFrame` from
-`@elements/ui` with one row for each user of the page and the links to the
-other pages under the rows. Each row has a `TagsInput` that holds the
-user's roles. The box suggests the roles in `data.roles` as the person
-types, and a name that is not a role yet can be typed and added. Saving
-creates the role. Saving calls the package's `saveRoles` RPC function,
-which calls `authorize` first with `AuthAction.ManageRoles`.
