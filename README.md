@@ -95,19 +95,16 @@ The optional hooks are `onSignIn` and `onSignOut`: see Hooks.
 
 ### Sample Data
 
-`auth.sample()` adds an owner, three staff and six customers to a
-development app and returns them, so the `sample` of another package takes
-their ids. `ownerRoles` and `staffRoles` are the role names the app's own
-checks ask for. `elements run app/scripts/sample.ts` runs this file:
+`elements run app/scripts/sample.ts` runs this file, and `auth.sample()`
+writes an owner, three staff and six customers in development only:
 
 ```ts app/scripts/sample.ts
 import "../../setup";
 import * as auth from "@elements/auth";
 
-function main(): void {
-  const people = auth.sample({ ownerRoles: ["owner"] });
-
-  console.log(people.customers.map((user) => user.id));
+async function main(): Promise<void> {
+  console.log(auth.sample());
+  process.exit(0);
 }
 
 main();
