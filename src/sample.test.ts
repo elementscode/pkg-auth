@@ -2,6 +2,18 @@ import { ForbiddenError, equal, test, throws } from "@elements/app";
 import { sample, sampleEmail } from "./sample";
 import { findUser, findUserByEmail, listRoles, requireRoles, setRoles, signIn, signOut } from "./services";
 
+/*
+ * Role names no other test file writes. Test files run at the same time,
+ * each in its own transaction, and a new role name is held until the
+ * transaction that wrote it ends. Two files that wrote the same names in
+ * opposite orders would each wait for the other, and Postgres would stop
+ * one with "deadlock detected".
+ */
+const TAG = crypto.randomUUID().slice(0, 8);
+const ADMIN = `admin-${TAG}`;
+const EMPLOYEE = `employee-${TAG}`;
+const FINANCE = `finance-${TAG}`;
+
 test("sample", () => {
   test("with no options it adds an owner, three staff and six customers, and no role", () => {
     const rolesBefore = listRoles();
@@ -19,31 +31,31 @@ test("sample", () => {
   });
 
   test("the owner and the staff hold the roles the app names, and a customer holds none", () => {
-    const people = sample({ ownerRoles: ["employee", "admin"], staffRoles: ["employee"], staff: 2, customers: 2 });
+    const people = sample({ ownerRoles: [EMPLOYEE, ADMIN], staffRoles: [EMPLOYEE], staff: 2, customers: 2 });
 
-    equal(people.owner.roles, ["admin", "employee"]);
-    equal(people.staff.map((user) => user.roles), [["employee"], ["employee"]]);
+    equal(people.owner.roles, [ADMIN, EMPLOYEE]);
+    equal(people.staff.map((user) => user.roles), [[EMPLOYEE], [EMPLOYEE]]);
     equal(people.customers.map((user) => user.roles), [[], []]);
 
     signIn(people.owner.id);
-    equal(requireRoles(["employee", "admin"]).id, people.owner.id);
+    equal(requireRoles([EMPLOYEE, ADMIN]).id, people.owner.id);
     signOut();
 
     signIn(people.customers[0].id);
-    equal(throws(() => requireRoles(["employee"])) instanceof ForbiddenError, true);
+    equal(throws(() => requireRoles([EMPLOYEE])) instanceof ForbiddenError, true);
     signOut();
   });
 
   test("a second call adds nobody, returns the same users and keeps a role changed since", () => {
-    const first = sample({ ownerRoles: ["admin"] });
+    const first = sample({ ownerRoles: [ADMIN] });
 
-    setRoles(first.staff[0].id, ["finance"]);
+    setRoles(first.staff[0].id, [FINANCE]);
 
-    const second = sample({ ownerRoles: ["admin"] });
+    const second = sample({ ownerRoles: [ADMIN] });
 
     equal(second.created, 0);
     equal(second.all.map((user) => user.id), first.all.map((user) => user.id));
-    equal(second.staff[0].roles, ["finance"]);
+    equal(second.staff[0].roles, [FINANCE]);
   });
 
   test("a call that asks for more people adds only the new ones", () => {

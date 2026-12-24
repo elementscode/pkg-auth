@@ -38,6 +38,18 @@ function uniqueEmail(name: string): string {
   return `${name}.${crypto.randomUUID().slice(0, 8)}@auth.test`;
 }
 
+/*
+ * Role names no other test file writes. Test files run at the same time,
+ * each in its own transaction, and a new role name is held until the
+ * transaction that wrote it ends. Two files that wrote the same names in
+ * opposite orders would each wait for the other, and Postgres would stop
+ * one with "deadlock detected".
+ */
+const TAG = crypto.randomUUID().slice(0, 8);
+const ADMIN = `admin-${TAG}`;
+const EMPLOYEE = `employee-${TAG}`;
+const FINANCE = `finance-${TAG}`;
+
 function makeUser(name: string, roles: string[] = []): User {
   return createUser({ email: uniqueEmail(name), name, roles });
 }
@@ -56,12 +68,12 @@ function refuse(action: AuthAction): (asked: AuthAction) => boolean {
 test("auth", () => {
   test("createUser stores the email lowercased and the roles without repeats, in name order", () => {
     const email = uniqueEmail("Ada").toUpperCase();
-    const user = createUser({ email: `  ${email} `, name: " Ada ", roles: ["finance", " employee ", "finance", ""] });
+    const user = createUser({ email: `  ${email} `, name: " Ada ", roles: [FINANCE, ` ${EMPLOYEE} `, FINANCE, ""] });
 
     equal(user.email, email.toLowerCase());
     equal(user.name, "Ada");
-    equal(user.roles, ["employee", "finance"]);
-    equal(findUser(user.id)?.roles, ["employee", "finance"]);
+    equal(user.roles, [EMPLOYEE, FINANCE]);
+    equal(findUser(user.id)?.roles, [EMPLOYEE, FINANCE]);
     equal(user.disabledAt, null);
   });
 
@@ -80,7 +92,7 @@ test("auth", () => {
   });
 
   test("findUser and findUserByEmail return the user, or undefined", () => {
-    const user = makeUser("grace", ["employee"]);
+    const user = makeUser("grace", [EMPLOYEE]);
 
     equal(findUser(user.id)?.email, user.email);
     equal(findUserByEmail(user.email.toUpperCase())?.id, user.id);
@@ -98,16 +110,16 @@ test("auth", () => {
   });
 
   test("setRoles replaces the roles of a user", () => {
-    const user = makeUser("linus", ["employee"]);
+    const user = makeUser("linus", [EMPLOYEE]);
 
-    equal(setRoles(user.id, ["finance", "admin"]).roles, ["admin", "finance"]);
-    equal(findUser(user.id)?.roles, ["admin", "finance"]);
-    equal(findUserByEmail(user.email)?.roles, ["admin", "finance"]);
-    equal(listUsers().find((each) => each.id === user.id)?.roles, ["admin", "finance"]);
+    equal(setRoles(user.id, [FINANCE, ADMIN]).roles, [ADMIN, FINANCE]);
+    equal(findUser(user.id)?.roles, [ADMIN, FINANCE]);
+    equal(findUserByEmail(user.email)?.roles, [ADMIN, FINANCE]);
+    equal(listUsers().find((each) => each.id === user.id)?.roles, [ADMIN, FINANCE]);
     equal(setRoles(user.id, []).roles, []);
 
     throws(() => {
-      setRoles("00000000-0000-7000-8000-000000000000", ["employee"]);
+      setRoles("00000000-0000-7000-8000-000000000000", [EMPLOYEE]);
     });
   });
 
@@ -264,14 +276,14 @@ test("auth", () => {
   });
 
   test("setRoles applies to the signed-in user on the next call, with no new sign in", () => {
-    const user = makeUser("margaret", ["employee"]);
+    const user = makeUser("margaret", [EMPLOYEE]);
 
     signIn(user.id);
-    setRoles(user.id, ["employee", "finance"]);
+    setRoles(user.id, [EMPLOYEE, FINANCE]);
 
     equal(session.userId(), user.id);
-    equal(currentUser()?.roles, ["employee", "finance"]);
-    equal(requireRoles(["finance"]).id, user.id);
+    equal(currentUser()?.roles, [EMPLOYEE, FINANCE]);
+    equal(requireRoles([FINANCE]).id, user.id);
   });
 
   test("currentUser is undefined with nobody signed in, and requireUser throws 401", () => {
@@ -284,7 +296,7 @@ test("auth", () => {
   });
 
   test("signIn starts a session for the user id, then calls onSignIn", () => {
-    const user = makeUser("ken", ["employee"]);
+    const user = makeUser("ken", [EMPLOYEE]);
     const seen: string[] = [];
 
     configure({ onSignIn: (signedIn) => seen.push(signedIn.id) });
@@ -292,7 +304,7 @@ test("auth", () => {
     configure();
 
     equal(session.userId(), user.id);
-    equal(currentUser()?.roles, ["employee"]);
+    equal(currentUser()?.roles, [EMPLOYEE]);
     equal(currentUser()?.id, user.id);
     equal(requireUser().id, user.id);
     equal(seen, [user.id]);
@@ -356,17 +368,17 @@ test("auth", () => {
   });
 
   test("requireRoles needs every role named", () => {
-    const user = makeUser("edsger", ["employee", "finance"]);
+    const user = makeUser("edsger", [EMPLOYEE, FINANCE]);
 
-    equal(throws(() => requireRoles(["employee"])) instanceof AuthError, true);
+    equal(throws(() => requireRoles([EMPLOYEE])) instanceof AuthError, true);
 
     signIn(user.id);
 
     equal(requireRoles([]).id, user.id);
-    equal(requireRoles(["employee"]).id, user.id);
-    equal(requireRoles(["finance", "employee"]).id, user.id);
+    equal(requireRoles([EMPLOYEE]).id, user.id);
+    equal(requireRoles([FINANCE, EMPLOYEE]).id, user.id);
 
-    const err: any = throws(() => requireRoles(["employee", "admin"]));
+    const err: any = throws(() => requireRoles([EMPLOYEE, ADMIN]));
 
     equal(err instanceof ForbiddenError, true);
     equal(err.statusCode, 403);
@@ -388,7 +400,7 @@ test("auth", () => {
   });
 
   test("the users page lists each user with their roles", () => {
-    const user = makeUser("frances", ["employee", "finance"]);
+    const user = makeUser("frances", [EMPLOYEE, FINANCE]);
     const data = {
       title: "Users",
       users: [user],
@@ -398,20 +410,20 @@ test("auth", () => {
       pages: 1,
       search: "",
       withRole: true,
-      roles: ["admin", "employee", "finance"],
+      roles: [ADMIN, EMPLOYEE, FINANCE],
     };
     const page = new Users({ data }).toHtml();
 
     equal(page.includes(user.email), true);
-    equal(page.includes(">Employee<"), true);
-    equal(page.includes(">Finance<"), true);
+    equal(page.includes(`>${roleLabel(EMPLOYEE)}<`), true);
+    equal(page.includes(`>${roleLabel(FINANCE)}<`), true);
     equal(page.includes(`data-auth-user-edit='${user.id}'`) || page.includes(`data-auth-user-edit="${user.id}"`), true);
     equal(page.includes("1 user with a role."), true);
     equal(page.includes("<html"), false);
   });
 
   test("the users page links only to other pages of its own list, each a query with no path", () => {
-    const user = makeUser("barbara", ["employee"]);
+    const user = makeUser("barbara", [EMPLOYEE]);
     const data = {
       title: "Users",
       users: [user],
@@ -421,7 +433,7 @@ test("auth", () => {
       pages: 3,
       search: "",
       withRole: true,
-      roles: ["employee"],
+      roles: [EMPLOYEE],
     };
     const page = new Users({ data }).toHtml();
     const links = [...page.matchAll(/href='([^']*)'/g)].map((match) => match[1]);
@@ -453,31 +465,31 @@ test("auth", () => {
   });
 
   test("saveRoles refuses without an authorize hook", () => {
-    const user = makeUser("frances", ["employee"]);
+    const user = makeUser("frances", [EMPLOYEE]);
 
     configure();
     throws(() => saveRoles(user.id, ["owner"]));
 
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
   });
 
   test("a hook that refuses AuthAction.ReadUsers refuses the users page and allows saveRoles", () => {
-    const user = makeUser("jean", ["employee"]);
+    const user = makeUser("jean", [EMPLOYEE]);
 
     signIn(makeUser("caller").id);
     configure({ authorize: refuse(AuthAction.ReadUsers) });
 
     equal(throws(() => load({} as Request, {} as Response)).message, "refused");
 
-    const saved = saveRoles(user.id, ["finance"]);
+    const saved = saveRoles(user.id, [FINANCE]);
 
     configure();
 
-    equal(saved.roles, ["finance"]);
+    equal(saved.roles, [FINANCE]);
   });
 
   test("a hook that refuses AuthAction.ManageRoles refuses saveRoles and allows the users page", () => {
-    const user = makeUser("karen", ["employee"]);
+    const user = makeUser("karen", [EMPLOYEE]);
 
     signIn(makeUser("caller").id);
     configure({ authorize: refuse(AuthAction.ManageRoles) });
@@ -488,7 +500,7 @@ test("auth", () => {
 
     configure();
 
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
     equal(data.users.some((each) => each.id === user.id), true);
   });
 
@@ -548,9 +560,9 @@ test("auth", () => {
 
   test("findUsersPage lists users in name order, and keeps those with a role or those a search finds", () => {
     const mark = crypto.randomUUID().slice(0, 8);
-    const zed = createUser({ email: uniqueEmail("zed"), name: `${mark} Zed`, roles: ["finance"] });
+    const zed = createUser({ email: uniqueEmail("zed"), name: `${mark} Zed`, roles: [FINANCE] });
     const amy = createUser({ email: uniqueEmail("amy"), name: `${mark} amy` });
-    const bob = createUser({ email: uniqueEmail("bob"), name: `${mark} Bob`, roles: ["employee"] });
+    const bob = createUser({ email: uniqueEmail("bob"), name: `${mark} Bob`, roles: [EMPLOYEE] });
 
     // Name order, whatever the letter case and the order they were added in.
     equal(findUsersPage({ search: mark }).users.map((user) => user.id), [amy.id, bob.id, zed.id]);
@@ -569,7 +581,7 @@ test("auth", () => {
 
   test("the users page lists the users with a role unless the query asks for everyone", () => {
     const mark = crypto.randomUUID().slice(0, 8);
-    const staff = createUser({ email: uniqueEmail("staff"), name: `${mark} Staff`, roles: ["employee"] });
+    const staff = createUser({ email: uniqueEmail("staff"), name: `${mark} Staff`, roles: [EMPLOYEE] });
     const customer = createUser({ email: uniqueEmail("customer"), name: `${mark} Customer` });
 
     signIn(makeUser("caller").id);
@@ -594,37 +606,37 @@ test("auth", () => {
   });
 
   test("saveRoles saves the roles the editor holds and returns the user with them", () => {
-    const user = makeUser("grace", ["employee"]);
+    const user = makeUser("grace", [EMPLOYEE]);
 
     signIn(makeUser("caller").id);
     configure({ authorize: () => true });
 
-    const saved = saveRoles(user.id, ["finance", " admin ", "finance"]);
+    const saved = saveRoles(user.id, [FINANCE, ` ${ADMIN} `, FINANCE]);
 
     configure();
 
     equal(saved.id, user.id);
-    equal(saved.roles, ["admin", "finance"]);
-    equal(findUser(user.id)?.roles, ["admin", "finance"]);
+    equal(saved.roles, [ADMIN, FINANCE]);
+    equal(findUser(user.id)?.roles, [ADMIN, FINANCE]);
   });
 
   test("saveRoles refuses the change that removes the last admin's own right to manage roles", () => {
     const role = `admin-${crypto.randomUUID().slice(0, 8)}`;
-    const admin = makeUser("lastadmin", [role, "employee"]);
-    const other = makeUser("other", ["employee"]);
+    const admin = makeUser("lastadmin", [role, EMPLOYEE]);
+    const other = makeUser("other", [EMPLOYEE]);
 
     // The app allows the action to the one signed-in person, when they hold the role.
     signIn(admin.id);
     configure({ authorize: () => findUser(admin.id)?.roles.includes(role) === true });
 
-    const error = throws(() => saveRoles(admin.id, ["employee"]));
+    const error = throws(() => saveRoles(admin.id, [EMPLOYEE]));
 
     equal(error instanceof ValidationError, true);
     equal(error.message, "This change would leave you unable to manage roles, so it was not saved.");
-    equal(findUser(admin.id)?.roles, ["employee", role].sort(), "the write was undone");
+    equal(findUser(admin.id)?.roles, [EMPLOYEE, role].sort(), "the write was undone");
 
     // The admin still changes anyone else, and their own other roles.
-    equal(saveRoles(other.id, ["finance"]).roles, ["finance"]);
+    equal(saveRoles(other.id, [FINANCE]).roles, [FINANCE]);
     equal(saveRoles(admin.id, [role]).roles, [role]);
 
     configure();

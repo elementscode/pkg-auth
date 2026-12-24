@@ -77,7 +77,11 @@ test("with nobody signed in", () => {
   });
 
   test("a disabled user who is still signed in is nobody: the hook is not asked", () => {
-    const user = createUser({ email: `gone.${crypto.randomUUID().slice(0, 8)}@auth.test`, name: "Gone", roles: ["owner"] });
+    const tag = crypto.randomUUID().slice(0, 8);
+
+    // The role name is one no other test file writes: test files run at the
+    // same time, and a new role name is held until the transaction ends.
+    const user = createUser({ email: `gone.${tag}@auth.test`, name: "Gone", roles: [`owner-${tag}`] });
     const calls = { ...PAGES, ...rpcCalls(user.id) };
     let asked = 0;
 

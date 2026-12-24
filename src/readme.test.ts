@@ -5,7 +5,11 @@ import { saveRoles } from "./rpc";
 
 /*
  * The README's two configure calls, written here as the README prints them,
- * so the build type checks them, and the test runs each one.
+ * so the build type checks them, and the test runs each one. The README
+ * names the roles "owner" and "staff", so this file writes those two names
+ * and no other test file does: test files run at the same time, and two
+ * that wrote the same new role names in opposite orders would each wait for
+ * the other until Postgres stopped one with "deadlock detected".
  */
 
 function configureAsSetupDoes(): void {

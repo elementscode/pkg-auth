@@ -4,6 +4,18 @@ import { AuthAction, RolesChange } from "./models";
 import * as rpc from "./rpc";
 import { createUser, findUser, signIn } from "./services";
 
+/*
+ * Role names no other test file writes. Test files run at the same time,
+ * each in its own transaction, and a new role name is held until the
+ * transaction that wrote it ends. Two files that wrote the same names in
+ * opposite orders would each wait for the other, and Postgres would stop
+ * one with "deadlock detected".
+ */
+const TAG = crypto.randomUUID().slice(0, 8);
+const ADMIN = `admin-${TAG}`;
+const EMPLOYEE = `employee-${TAG}`;
+const FINANCE = `finance-${TAG}`;
+
 function makeUser(name: string, roles: string[] = []) {
   return createUser({ email: `${name}.${crypto.randomUUID().slice(0, 8)}@authchange.test`, name, roles });
 }
@@ -37,7 +49,7 @@ test("the change saveRoles is sent", () => {
   });
 
   test("the hook is asked about the user and the roles that are then written, each time it is asked", () => {
-    const user = makeUser("target", ["employee"]);
+    const user = makeUser("target", [EMPLOYEE]);
     const asked: Array<RolesChange | undefined> = [];
 
     signIn(makeUser("caller").id);
@@ -52,15 +64,15 @@ test("the change saveRoles is sent", () => {
       },
     });
 
-    const saved = rpc.saveRoles(user.id, ["finance", " admin ", "finance"]);
+    const saved = rpc.saveRoles(user.id, [FINANCE, ` ${ADMIN} `, FINANCE]);
 
     configure();
 
     // The names as normalizeRoles returns them: trimmed, without repeats, in the order given.
-    const change = { userId: user.id, roles: ["finance", "admin"] };
+    const change = { userId: user.id, roles: [FINANCE, ADMIN] };
 
     equal(asked, [change, change, change]);
-    equal(saved.roles, ["admin", "finance"]);
+    equal(saved.roles, [ADMIN, FINANCE]);
   });
 
   test("a hook that allows a change only for one user refuses the same change for another", () => {
@@ -70,8 +82,8 @@ test("the change saveRoles is sent", () => {
     signIn(makeUser("caller").id);
     configure({ authorize: (action, about) => about?.userId === allowed.id });
 
-    equal(rpc.saveRoles(allowed.id, ["finance"]).roles, ["finance"]);
-    throws(() => rpc.saveRoles(other.id, ["finance"]));
+    equal(rpc.saveRoles(allowed.id, [FINANCE]).roles, [FINANCE]);
+    throws(() => rpc.saveRoles(other.id, [FINANCE]));
 
     configure();
 
@@ -79,7 +91,7 @@ test("the change saveRoles is sent", () => {
   });
 
   test("a value that is not the id is refused before the hook is asked, and no role is written", () => {
-    const user = makeUser("kept", ["employee"]);
+    const user = makeUser("kept", [EMPLOYEE]);
     const values = notTheId(user.id);
     let asked = 0;
 
@@ -99,7 +111,7 @@ test("the change saveRoles is sent", () => {
       for (const name of Object.keys(calls)) {
         equal(throws(calls[name]) instanceof NotFoundError, true, `${name}: ${what}`);
         equal(asked, 0, `${name}: ${what}: the hook was not asked`);
-        equal(findUser(user.id)?.roles, ["employee"], `${name}: ${what}: nothing was written`);
+        equal(findUser(user.id)?.roles, [EMPLOYEE], `${name}: ${what}: nothing was written`);
       }
     }
 
@@ -107,7 +119,7 @@ test("the change saveRoles is sent", () => {
   });
 
   test("roles that are not a list of names are refused before the hook is asked, and no role is written", () => {
-    const user = makeUser("named", ["employee"]);
+    const user = makeUser("named", [EMPLOYEE]);
     let asked = 0;
 
     signIn(makeUser("caller").id);
@@ -127,6 +139,6 @@ test("the change saveRoles is sent", () => {
     configure();
 
     equal(asked, 0);
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
   });
 });

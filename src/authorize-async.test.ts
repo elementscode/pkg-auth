@@ -6,6 +6,17 @@ import { createUser, findUser, signIn } from "./services";
 
 const REFUSED = "refused after a wait";
 
+/*
+ * Role names no other test file writes. Test files run at the same time,
+ * each in its own transaction, and a new role name is held until the
+ * transaction that wrote it ends. Two files that wrote the same names in
+ * opposite orders would each wait for the other, and Postgres would stop
+ * one with "deadlock detected".
+ */
+const TAG = crypto.randomUUID().slice(0, 8);
+const ADMIN = `admin-${TAG}`;
+const EMPLOYEE = `employee-${TAG}`;
+
 /** True when the call throws a ForbiddenError, which authorize throws when the hook did not return true. */
 async function refused(call: () => unknown): Promise<boolean> {
   try {
@@ -32,7 +43,7 @@ async function thrown(call: () => unknown): Promise<string> {
    share the hooks that configure() sets. */
 test("an async authorize hook", () => {
   test("a hook that refuses after a wait refuses the users page and saveRoles, and the roles stay", async () => {
-    const user = createUser({ email: "ada.async@example.test", name: "Ada", roles: ["employee"] });
+    const user = createUser({ email: "ada.async@example.test", name: "Ada", roles: [EMPLOYEE] });
 
     signIn(user.id);
 
@@ -46,14 +57,14 @@ test("an async authorize hook", () => {
     });
 
     equal(await thrown(() => load({} as Request, {} as Response)), REFUSED);
-    equal(await thrown(() => saveRoles(user.id, ["employee", "admin"])), REFUSED);
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(await thrown(() => saveRoles(user.id, [EMPLOYEE, ADMIN])), REFUSED);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
 
     configure();
   });
 
   test("a hook that returns nothing refuses the users page and saveRoles", async () => {
-    const user = createUser({ email: "grace.nothing@example.test", name: "Grace", roles: ["employee"] });
+    const user = createUser({ email: "grace.nothing@example.test", name: "Grace", roles: [EMPLOYEE] });
 
     signIn(user.id);
 
@@ -61,14 +72,14 @@ test("an async authorize hook", () => {
     configure({ authorize: (() => {}) as unknown as () => boolean });
 
     equal(await refused(() => load({} as Request, {} as Response)), true);
-    equal(await refused(() => saveRoles(user.id, ["employee", "admin"])), true);
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(await refused(() => saveRoles(user.id, [EMPLOYEE, ADMIN])), true);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
 
     configure();
   });
 
   test("an async hook that returns true allows the users page and saveRoles", async () => {
-    const user = createUser({ email: "joan.true@example.test", name: "Joan", roles: ["employee"] });
+    const user = createUser({ email: "joan.true@example.test", name: "Joan", roles: [EMPLOYEE] });
 
     signIn(user.id);
 
@@ -81,16 +92,16 @@ test("an async authorize hook", () => {
     });
 
     const data = load({} as Request, {} as Response);
-    const saved = saveRoles(user.id, ["employee", "admin"]);
+    const saved = saveRoles(user.id, [EMPLOYEE, ADMIN]);
 
     configure();
 
     equal(data.users.some((each) => each.id === user.id), true);
-    equal(saved.roles, ["admin", "employee"]);
+    equal(saved.roles, [ADMIN, EMPLOYEE]);
   });
 
   test("an async hook that returns false refuses the users page and saveRoles", async () => {
-    const user = createUser({ email: "mary.false@example.test", name: "Mary", roles: ["employee"] });
+    const user = createUser({ email: "mary.false@example.test", name: "Mary", roles: [EMPLOYEE] });
 
     signIn(user.id);
 
@@ -103,8 +114,8 @@ test("an async authorize hook", () => {
     });
 
     equal(await refused(() => load({} as Request, {} as Response)), true);
-    equal(await refused(() => saveRoles(user.id, ["employee", "admin"])), true);
-    equal(findUser(user.id)?.roles, ["employee"]);
+    equal(await refused(() => saveRoles(user.id, [EMPLOYEE, ADMIN])), true);
+    equal(findUser(user.id)?.roles, [EMPLOYEE]);
 
     configure();
   });
