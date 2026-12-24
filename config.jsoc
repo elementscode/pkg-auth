@@ -1,6 +1,6 @@
 {
   name: "@elements/auth",
-  description: "The users and roles of an app: the functions that say who is signed in, the role checks a route calls, and a page that lists the users and edits their roles.",
+  description: "The users of an app, their roles and permissions: the functions that say who is signed in, the role checks a route calls, and a page that lists the users and edits their roles.",
   version: "0.1.0",
 
   package: {

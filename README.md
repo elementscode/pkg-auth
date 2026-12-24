@@ -1,6 +1,6 @@
 # @elements/auth
 
-The users and roles of an app, the functions that say who is signed in, and
+The users of an app, their roles and permissions, the functions that say who is signed in, and
 a page that lists the users and edits their roles. `@elements/auth-password`
 and `@elements/auth-two-factor` prove who a person is and then call `signIn`.
 
