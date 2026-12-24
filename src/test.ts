@@ -623,6 +623,26 @@ test("auth", () => {
     configure();
   });
 
+  test("one admin removes another, and whoever made the change is left able to manage roles", () => {
+    const role = `admin-${crypto.randomUUID().slice(0, 8)}`;
+    const first = makeUser("firstadmin", [role]);
+    const second = makeUser("secondadmin", [role]);
+    const holders = () => [first, second].filter((user) => findUser(user.id)?.roles.includes(role) === true);
+
+    // The first admin is signed in. The app allows the action to whoever holds the role.
+    configure({ authorize: () => findUser(first.id)?.roles.includes(role) === true });
+
+    // Another admin's role is removed by any admin, and the one who removed it still holds theirs.
+    equal(saveRoles(second.id, []).roles, []);
+    equal(holders().map((user) => user.id), [first.id]);
+
+    // The one admin left cannot be removed: only they could do it, and it is refused.
+    equal(throws(() => saveRoles(first.id, [])) instanceof ValidationError, true);
+    equal(holders().map((user) => user.id), [first.id], "somebody can always manage roles");
+
+    configure();
+  });
+
   test("roleLabel writes a role's name with a capital and spaces", () => {
     equal(roleLabel("finance"), "Finance");
     equal(roleLabel("account-manager"), "Account manager");
