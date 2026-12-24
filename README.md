@@ -48,20 +48,22 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/users/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { UsersData } from "@elements/auth/pages/users";
 import { Users } from "@elements/auth/pages/users/template";
 
 <html lang="en" (
   data: UsersData,
 )>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <Users {data} />
   </body>
 </html>
+```
+
+```css app/pages/users/style.css
+@import "#app/shared/styles/page.css";
 ```
 
 `<Users>` takes no `links`. It reads the queries `page`, `q` and `show=all`
