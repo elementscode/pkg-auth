@@ -441,6 +441,7 @@ test("auth", () => {
     configure();
     throws(() => load(req, {} as Response));
 
+    signIn(makeUser("caller").id);
     configure({ authorize: () => true });
 
     const data = load({ query: { show: "all", q: user.email } } as unknown as Request, {} as Response);
@@ -463,6 +464,7 @@ test("auth", () => {
   test("a hook that refuses AuthAction.ReadUsers refuses the users page and allows saveRoles", () => {
     const user = makeUser("jean", ["employee"]);
 
+    signIn(makeUser("caller").id);
     configure({ authorize: refuse(AuthAction.ReadUsers) });
 
     equal(throws(() => load({} as Request, {} as Response)).message, "refused");
@@ -477,6 +479,7 @@ test("auth", () => {
   test("a hook that refuses AuthAction.ManageRoles refuses saveRoles and allows the users page", () => {
     const user = makeUser("karen", ["employee"]);
 
+    signIn(makeUser("caller").id);
     configure({ authorize: refuse(AuthAction.ManageRoles) });
 
     equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
@@ -532,6 +535,7 @@ test("auth", () => {
       makeUser(`query${i}`);
     }
 
+    signIn(makeUser("caller").id);
     configure({ authorize: () => true });
 
     const second = load({ query: { page: "2", show: "all" } } as unknown as Request, {} as Response);
@@ -568,6 +572,7 @@ test("auth", () => {
     const staff = createUser({ email: uniqueEmail("staff"), name: `${mark} Staff`, roles: ["employee"] });
     const customer = createUser({ email: uniqueEmail("customer"), name: `${mark} Customer` });
 
+    signIn(makeUser("caller").id);
     configure({ authorize: () => true });
 
     const held = load({ query: { q: mark } } as unknown as Request, {} as Response);
@@ -591,6 +596,7 @@ test("auth", () => {
   test("saveRoles saves the roles the editor holds and returns the user with them", () => {
     const user = makeUser("grace", ["employee"]);
 
+    signIn(makeUser("caller").id);
     configure({ authorize: () => true });
 
     const saved = saveRoles(user.id, ["finance", " admin ", "finance"]);
@@ -608,6 +614,7 @@ test("auth", () => {
     const other = makeUser("other", ["employee"]);
 
     // The app allows the action to the one signed-in person, when they hold the role.
+    signIn(admin.id);
     configure({ authorize: () => findUser(admin.id)?.roles.includes(role) === true });
 
     const error = throws(() => saveRoles(admin.id, ["employee"]));
@@ -630,6 +637,7 @@ test("auth", () => {
     const holders = () => [first, second].filter((user) => findUser(user.id)?.roles.includes(role) === true);
 
     // The first admin is signed in. The app allows the action to whoever holds the role.
+    signIn(first.id);
     configure({ authorize: () => findUser(first.id)?.roles.includes(role) === true });
 
     // Another admin's role is removed by any admin, and the one who removed it still holds theirs.

@@ -2,7 +2,7 @@ import { ForbiddenError, Request, Response, test, equal } from "@elements/app";
 import { configure } from "./configure";
 import load from "./pages/users";
 import { saveRoles } from "./rpc";
-import { createUser, findUser } from "./services";
+import { createUser, findUser, signIn } from "./services";
 
 const REFUSED = "refused after a wait";
 
@@ -34,6 +34,8 @@ test("an async authorize hook", () => {
   test("a hook that refuses after a wait refuses the users page and saveRoles, and the roles stay", async () => {
     const user = createUser({ email: "ada.async@example.test", name: "Ada", roles: ["employee"] });
 
+    signIn(user.id);
+
     // A hook that reads the user's roles from the database answers late.
     configure({
       authorize: async () => {
@@ -53,6 +55,8 @@ test("an async authorize hook", () => {
   test("a hook that returns nothing refuses the users page and saveRoles", async () => {
     const user = createUser({ email: "grace.nothing@example.test", name: "Grace", roles: ["employee"] });
 
+    signIn(user.id);
+
     // The hook's type asks for a boolean. A hook written before that returns nothing.
     configure({ authorize: (() => {}) as unknown as () => boolean });
 
@@ -65,6 +69,8 @@ test("an async authorize hook", () => {
 
   test("an async hook that returns true allows the users page and saveRoles", async () => {
     const user = createUser({ email: "joan.true@example.test", name: "Joan", roles: ["employee"] });
+
+    signIn(user.id);
 
     configure({
       authorize: async () => {
@@ -85,6 +91,8 @@ test("an async authorize hook", () => {
 
   test("an async hook that returns false refuses the users page and saveRoles", async () => {
     const user = createUser({ email: "mary.false@example.test", name: "Mary", roles: ["employee"] });
+
+    signIn(user.id);
 
     configure({
       authorize: async () => {

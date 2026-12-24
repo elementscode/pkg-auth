@@ -1,5 +1,6 @@
 import { ForbiddenError } from "@elements/app";
 import { AuthAction, User } from "./models";
+import { currentUser } from "./services";
 
 /**
  * Functions the app passes to auth. A name starting with `on` is an
@@ -44,12 +45,20 @@ export function configure(fns?: AuthHooks): void {
  * every caller, and the callers stay written as plain calls.
  */
 
+/*
+ * The actions a person who is not signed in may ask the app's hook for. The
+ * package has none: the users page and the role editor both need a user.
+ * An action listed here would still go to the hook, which decides.
+ */
+const PUBLIC_ACTIONS: AuthAction[] = [];
+
 /**
  * Throws unless the app's `authorize` hook allows the current session to
- * take the action. The hook allows by returning `true`. With no hook, or a
- * hook that returns anything else, it throws a ForbiddenError. What the
- * hook throws, such as an AuthError for a person who is not signed in, is
- * thrown as it is.
+ * take the action. With nobody signed in it throws a ForbiddenError and
+ * the hook is not called, so no hook can allow an action to nobody. The
+ * hook allows by returning `true`. With no hook, or a hook that returns
+ * anything else, it throws a ForbiddenError. What the hook throws is thrown
+ * as it is.
  *
  * @server
  * @redirect to=authorizeAsync
@@ -62,6 +71,10 @@ export function authorize(action: AuthAction): void {
 export async function authorizeAsync(action: AuthAction): Promise<void> {
   if (!hooks.authorize) {
     throw new ForbiddenError("@elements/auth: pass an authorize function to auth.configure() to allow access.");
+  }
+
+  if (!PUBLIC_ACTIONS.includes(action) && (await currentUser()) === undefined) {
+    throw new ForbiddenError();
   }
 
   if ((await hooks.authorize(action)) !== true) {
