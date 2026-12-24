@@ -1,42 +1,51 @@
-import { ForbiddenError, equal, session, test, throws } from "@elements/app";
+import { AuthError, ForbiddenError, Request, Response, equal, test, throws } from "@elements/app";
 import * as auth from "./index";
+import load from "./pages/users";
 
 /*
- * The README's example of the onSignIn and onSignOut hooks, which no
- * reference app passes yet. The configure call below is the call the README
- * prints, so the build type checks it, and the test runs it.
+ * The README's two configure calls, written here as the README prints them,
+ * so the build type checks them, and the test runs each one.
  */
 
-function configureAsTheReadmeDoes(): void {
+function configureAsSetupDoes(): void {
   auth.configure({
-    onSignIn: (user) => {
-      if (!user.roles.includes("staff")) {
-        throw new ForbiddenError();
-      }
-    },
+    authorize: () => auth.currentUser() !== undefined,
+  });
+}
 
-    onSignOut: (user) => {
-      console.log(`${user.email} signed out`);
+function configureAsHooksDoes(): void {
+  auth.configure({
+    authorize: () => {
+      auth.requireRoles(["owner"]);
+
+      return true;
     },
   });
 }
 
-test("the readme's onSignIn and onSignOut hooks", () => {
+test("the readme's authorize hooks", () => {
   const tag = crypto.randomUUID().slice(0, 8);
+  const owner = auth.createUser({ email: `owner.${tag}@readme.test`, name: "Owner", roles: ["owner"] });
   const staff = auth.createUser({ email: `staff.${tag}@readme.test`, name: "Staff", roles: ["staff"] });
-  const client = auth.createUser({ email: `client.${tag}@readme.test`, name: "Client", roles: ["client"] });
+  const open = () => load({ params: {} } as Request, {} as Response);
 
-  configureAsTheReadmeDoes();
+  configureAsSetupDoes();
 
-  const refused = throws(() => auth.signIn(client.id));
-
-  equal(refused instanceof ForbiddenError, true);
+  equal(throws(open) instanceof ForbiddenError, true);
 
   auth.signIn(staff.id);
-  equal(session.userId(), staff.id);
+  equal(open().title, "Users");
+
+  configureAsHooksDoes();
+
+  equal(throws(open) instanceof ForbiddenError, true);
+
+  auth.signOut();
+  equal(throws(open) instanceof AuthError, true);
+
+  auth.signIn(owner.id);
+  equal(open().title, "Users");
 
   auth.signOut();
   auth.configure();
-
-  equal(session.isLoggedIn(), false);
 });
