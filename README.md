@@ -24,12 +24,23 @@ The package reads no key of `config.jsoc`.
 import * as auth from "@elements/auth";
 
 auth.configure({
-  authorize: () => auth.currentUser() !== undefined,
+  authorize: (action) => {
+    switch (action) {
+      case auth.AuthAction.ReadUsers:
+      case auth.AuthAction.ManageRoles:
+        auth.requireRoles(["owner"]);
+
+        return true;
+
+      default:
+        return false;
+    }
+  },
 });
 ```
 
-`authorize` is required. This one allows every signed-in user to open the
-users page and save roles.
+`authorize` is required. This one allows a user who holds the `owner` role
+to open the users page and save roles, and refuses any other action.
 
 ### Routes
 
@@ -79,15 +90,28 @@ from the address.
 
 ### Hooks
 
-An `authorize` that allows only a user with the `owner` role. The
-`authorize` hook of every other `@elements` package is written the same way.
+`requireRoles` reads the signed-in user's roles from the database and
+throws unless the user holds each role named. The `authorize` hook of every other
+`@elements` package is written with it, as a `switch` on that package's
+actions:
 
 ```ts setup/packages.ts
 auth.configure({
-  authorize: () => {
-    auth.requireRoles(["owner"]);
+  authorize: (action) => {
+    switch (action) {
+      case auth.AuthAction.ReadUsers:
+        auth.requireRoles(["staff"]);
 
-    return true;
+        return true;
+
+      case auth.AuthAction.ManageRoles:
+        auth.requireRoles(["owner"]);
+
+        return true;
+
+      default:
+        return false;
+    }
   },
 });
 ```

@@ -1,6 +1,7 @@
 import { AuthError, ForbiddenError, Request, Response, equal, test, throws } from "@elements/app";
 import * as auth from "./index";
 import load from "./pages/users";
+import { saveRoles } from "./rpc";
 
 /*
  * The README's two configure calls, written here as the README prints them,
@@ -9,16 +10,38 @@ import load from "./pages/users";
 
 function configureAsSetupDoes(): void {
   auth.configure({
-    authorize: () => auth.currentUser() !== undefined,
+    authorize: (action) => {
+      switch (action) {
+        case auth.AuthAction.ReadUsers:
+        case auth.AuthAction.ManageRoles:
+          auth.requireRoles(["owner"]);
+
+          return true;
+
+        default:
+          return false;
+      }
+    },
   });
 }
 
 function configureAsHooksDoes(): void {
   auth.configure({
-    authorize: () => {
-      auth.requireRoles(["owner"]);
+    authorize: (action) => {
+      switch (action) {
+        case auth.AuthAction.ReadUsers:
+          auth.requireRoles(["staff"]);
 
-      return true;
+          return true;
+
+        case auth.AuthAction.ManageRoles:
+          auth.requireRoles(["owner"]);
+
+          return true;
+
+        default:
+          return false;
+      }
     },
   });
 }
@@ -27,24 +50,45 @@ test("the readme's authorize hooks", () => {
   const tag = crypto.randomUUID().slice(0, 8);
   const owner = auth.createUser({ email: `owner.${tag}@readme.test`, name: "Owner", roles: ["owner"] });
   const staff = auth.createUser({ email: `staff.${tag}@readme.test`, name: "Staff", roles: ["staff"] });
+  const customer = auth.createUser({ email: `customer.${tag}@readme.test`, name: "Customer" });
   const open = () => load({ params: {} } as Request, {} as Response);
+  const save = () => saveRoles(customer.id, ["owner"]);
 
+  // The Setup example: the owner and nobody else, for both actions.
   configureAsSetupDoes();
 
-  equal(throws(open) instanceof ForbiddenError, true);
-
-  auth.signIn(staff.id);
-  equal(open().title, "Users");
-
-  configureAsHooksDoes();
-
-  equal(throws(open) instanceof ForbiddenError, true);
-
-  auth.signOut();
   equal(throws(open) instanceof AuthError, true);
+  equal(throws(save) instanceof AuthError, true);
+
+  for (const user of [customer, staff]) {
+    auth.signIn(user.id);
+
+    equal(throws(open) instanceof ForbiddenError, true);
+    equal(throws(save) instanceof ForbiddenError, true);
+  }
 
   auth.signIn(owner.id);
   equal(open().title, "Users");
+
+  // The Hooks example: staff read the users, and only the owner saves roles.
+  configureAsHooksDoes();
+
+  auth.signOut();
+  equal(throws(open) instanceof AuthError, true);
+  equal(throws(save) instanceof AuthError, true);
+
+  auth.signIn(customer.id);
+  equal(throws(open) instanceof ForbiddenError, true);
+  equal(throws(save) instanceof ForbiddenError, true);
+
+  auth.signIn(staff.id);
+  equal(open().title, "Users");
+  equal(throws(save) instanceof ForbiddenError, true);
+
+  equal(auth.findUser(customer.id)?.roles, [], "no refused call saved a role");
+
+  auth.signIn(owner.id);
+  equal(save().roles, ["owner"]);
 
   auth.signOut();
   auth.configure();
