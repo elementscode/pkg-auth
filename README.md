@@ -27,7 +27,8 @@ auth.configure({
 ```
 
 This `authorize` allows every signed-in user to open the users page and save
-roles. Hooks below has the check by role.
+roles. Hooks below has the check by role. The package has no sign-in page:
+`@elements/auth-password` adds the sign-in, sign-up and reset pages.
 
 ### Routes
 
@@ -98,6 +99,82 @@ The services scaffold shows this package in a full app:
 `apps/services/setup/packages.ts` and
 `apps/services/app/pages/users/template.ehtml`.
 
+## Hooks
+
+`configure(hooks?: AuthHooks): void` takes no options. The package awaits
+each hook, so a hook may query the database.
+
+| Hook | Type | Meaning |
+|---|---|---|
+| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. |
+| `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
+| `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
+
+A hook is given a `User`, and `currentUser`, `requireUser` and `requireRoles`
+return one:
+
+```ts
+interface User {
+  id: string;               // a UUID
+  createdAt: Date;
+  updatedAt: Date;
+  email: string;            // lowercased, unique
+  name: string;
+  roles: string[];          // the names of the roles the user holds, in name order
+  disabledAt: Date | null;  // set when the user may no longer sign in
+}
+```
+
+## Pages
+
+`pages/users` holds `<Users>` and `UsersData`. `UsersData` has `title`, one
+page of `users` with `total`, `page`, `pageSize` and `pages`, and `roles`,
+the name of every role. Each row has a `TagsInput` with the user's roles. A
+name that is not a role yet can be typed, and saving creates the role. The
+page edits roles only. It has no form that adds, disables or deletes a user.
+
+## API
+
+Each function has the `@server` build tag and is imported from
+`@elements/auth`. An id is a UUID.
+
+| Function | Result |
+|---|---|
+| `createUser({ email, name, roles? }): User` | Adds a user with the roles named, and creates a role that does not exist yet. Throws `ValidationError` for a bad email or one that exists. Sets no password and sends no email: `setPassword` and `resetEmailData` of `@elements/auth-password` do. |
+| `findUser(id): User \| undefined` | The user with an id. |
+| `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
+| `listUsers(): User[]` | Every user, oldest first. |
+| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page. |
+| `hasUsers(): boolean` | True when at least one user exists. |
+| `listRoles(): string[]` | The name of every role, in name order. A role stays after the last user loses it. |
+| `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws `NotFoundError` for an id that is not a user. |
+| `currentUser(): User \| undefined` | The signed-in user. Undefined when nobody is signed in or the user is disabled. |
+| `requireUser(): User` | The signed-in user. Throws `AuthError` (401) without one. |
+| `requireRoles(roles): User` | The signed-in user, who must hold every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
+| `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. Checks no password or code: the caller has already proved who the person is. |
+| `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
+| `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
+| `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
+
+The session holds the id of the signed-in user and nothing else.
+`currentUser`, `requireUser` and `requireRoles` read the user's name and
+roles from the database on each call, so a removed role or a disabled user
+is refused on the next request on every device. No function of the package
+sets `disabledAt` or deletes a user. An app that disables a user sets
+`auth.users.disabledAt` in its own query.
+
+`@elements/auth/models` exports `AuthAction`, `User`, `NewUser`, `UsersPage`,
+`normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
+
+## Permissions
+
+`AuthAction` is exported from `@elements/auth` and `@elements/auth/models`.
+
+| Action | Allows | Functions that pass it |
+|---|---|---|
+| `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
+| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `<Users>` calls |
+
 ## Tables
 
 Schema `auth`.
@@ -118,61 +195,3 @@ It returns `nextFailedCount` and `nextLockedUntil`, the two values the caller
 stores after one more failure. Failure number `maxFailures` sets the count
 to 0 and a lock of `lockMinutes`. A failure more than `lockMinutes` after
 the one before starts the count again at 1. No failure shortens a lock.
-
-## Hooks
-
-`configure(hooks?: AuthHooks): void` takes no options. The package awaits
-each hook, so a hook may query the database.
-
-| Hook | Type | Meaning |
-|---|---|---|
-| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Decides who may open the users page and save roles. Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. |
-| `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
-| `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
-
-## Permissions
-
-`AuthAction` is exported from `@elements/auth` and `@elements/auth/models`.
-
-| Action | Allows | Functions that pass it |
-|---|---|---|
-| `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
-| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `<Users>` calls |
-
-## Pages
-
-`pages/users` holds `<Users>` and `UsersData`. `UsersData` has `title`, one
-page of `users` with `total`, `page`, `pageSize` and `pages`, and `roles`,
-the name of every role. Each row has a `TagsInput` with the user's roles. A
-name that is not a role yet can be typed, and saving creates the role.
-
-## API
-
-Each function has the `@server` build tag and is imported from
-`@elements/auth`. An id is a UUID.
-
-| Function | Result |
-|---|---|
-| `createUser({ email, name, roles? }): User` | Adds a user with the roles named, and creates a role that does not exist yet. Throws `ValidationError` for a bad email or one that exists. |
-| `findUser(id): User \| undefined` | The user with an id. |
-| `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
-| `listUsers(): User[]` | Every user, oldest first. |
-| `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page. |
-| `hasUsers(): boolean` | True when at least one user exists. |
-| `listRoles(): string[]` | The name of every role, in name order. A role stays after the last user loses it. |
-| `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws `NotFoundError` for an id that is not a user. |
-| `currentUser(): User \| undefined` | The signed-in user. Undefined when nobody is signed in or the user is disabled. |
-| `requireUser(): User` | The signed-in user. Throws `AuthError` (401) without one. |
-| `requireRoles(roles): User` | The signed-in user, who must hold every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
-| `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. |
-| `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
-| `newToken(): string` | A new random token for a link, 32 bytes as URL-safe text. |
-| `hashToken(token): string` | The SHA-256 of a token in hex, which a table keeps in place of the token. |
-
-The session holds the id of the signed-in user and nothing else.
-`currentUser`, `requireUser` and `requireRoles` read the user's name and
-roles from the database on each call, so a removed role or a disabled user
-is refused on the next request on every device.
-
-`@elements/auth/models` exports `AuthAction`, `User`, `NewUser`, `UsersPage`,
-`normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
