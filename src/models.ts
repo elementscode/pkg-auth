@@ -84,8 +84,72 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/* An email address is at most this many characters. */
+const MAX_EMAIL_LENGTH = 254;
+
+/*
+ * The characters that let one text name several mailboxes or carry a
+ * display name. No address this package accepts holds one.
+ */
+const NOT_IN_AN_ADDRESS = ",;:<>()[]\"\\";
+
+/* True for a space, a line break and any other whitespace or control character. */
+function isSpaceOrControl(char: string): boolean {
+  const code = char.charCodeAt(0);
+
+  return code <= 0x20 || (code >= 0x7f && code <= 0xa0) || code === 0x1680 || (code >= 0x2000 && code <= 0x200f) ||
+    (code >= 0x2028 && code <= 0x202f) || code === 0x205f || code === 0x3000 || code === 0xfeff;
+}
+
+/**
+ * True when the text is the address of one mailbox: at most 254
+ * characters, one "@" with text before it, and after it a domain of two or
+ * more names joined by dots, none of them empty. A space, a line break, a
+ * control character and each of , ; : < > ( ) [ ] " \ are refused, so a
+ * list of addresses and an address with a display name or a second header
+ * line are not an address, and a stored address is never read as two when
+ * mail is sent to it.
+ *
+ * The length is checked first and the text is then read once, character by
+ * character, so the time it takes grows with the length and no text takes
+ * long.
+ */
 export function isEmail(email: string): boolean {
-  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+  if (typeof email !== "string" || email.length > MAX_EMAIL_LENGTH) {
+    return false;
+  }
+
+  let at = -1;
+  let dots = 0;
+
+  for (let i = 0; i < email.length; i++) {
+    const char = email[i];
+
+    if (isSpaceOrControl(char) || NOT_IN_AN_ADDRESS.includes(char)) {
+      return false;
+    }
+
+    if (char === "@") {
+      if (at !== -1) {
+        return false;
+      }
+
+      at = i;
+
+      continue;
+    }
+
+    if (char === "." && at !== -1) {
+      // A dot at the start or the end of the domain, or after another dot, leaves a name empty.
+      if (i === at + 1 || i === email.length - 1 || email[i - 1] === ".") {
+        return false;
+      }
+
+      dots++;
+    }
+  }
+
+  return at > 0 && dots > 0;
 }
 
 /**

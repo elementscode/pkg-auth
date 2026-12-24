@@ -143,7 +143,7 @@ each hook.
 
 | Hook | Type | Meaning |
 |---|---|---|
-| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. |
+| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. With nobody signed in the package throws `ForbiddenError` and does not call the hook. |
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
 
@@ -170,7 +170,7 @@ Each function has the `@server` build tag and is imported from
 
 | Function | Result |
 |---|---|
-| `createUser({ email, name, roles? }): User` | Adds a user, and creates a role that does not exist yet. Throws `ValidationError` for a bad email or one that exists. Sets no password and sends no email. |
+| `createUser({ email, name, roles? }): User` | Adds a user, and creates a role that does not exist yet. `email` is the address of one mailbox, at most 254 characters. Throws `ValidationError` for any other text or an email that exists. Sets no password and sends no email. |
 | `sample(options?): SamplePeople` | Adds sample users and returns `{ owner, staff, customers, all, created }`: one `User`, three lists of them, and how many this call added. Options: `{ staff = 3, customers = 6, ownerRoles = [], staffRoles = [] }`, with at most 8 staff and 20 customers. Each user has an invented name and an address at `example.test`. A customer holds no role, and no role is created unless one is passed. A user is found by email, so a second call adds nobody and returns the same users. It sets no password, and throws `ForbiddenError` on a deploy machine. |
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
@@ -201,7 +201,7 @@ sets `auth.users.disabledAt` in its own query.
 | Action | Allows |
 |---|---|
 | `AuthAction.ReadUsers` | Open the users page. |
-| `AuthAction.ManageRoles` | Save a user's roles. The `@rpc` function `saveRoles` refuses a change that leaves the caller without this action. |
+| `AuthAction.ManageRoles` | Save a user's roles. The `@rpc` function `saveRoles` refuses a change that leaves the caller without this action, and two calls at the same moment run one after the other. |
 
 ## Tables
 
