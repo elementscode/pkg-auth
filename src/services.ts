@@ -1,5 +1,5 @@
 import { AuthError, ForbiddenError, NotFoundError, ValidationError, db, session, sql } from "@elements/app";
-import { reportSignIn, reportSignOut } from "./configure";
+import { checkSignInGuards, reportSignIn, reportSignOut } from "./configure";
 import { NewUser, User, UsersFilter, UsersPage, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
 
 /*
@@ -344,7 +344,9 @@ export function requireRoles(roles: string[]): User {
 /**
  * Starts a session for a user, then calls the `onSignIn` hook. Other
  * packages call this once the person has proved who they are. A disabled
- * user is refused.
+ * user is refused. So is a user a guard added with guardSignIn does not
+ * allow, with a bare AuthError: the guards are asked inside the transaction,
+ * before the session starts.
  *
  * @server
  */
@@ -356,6 +358,8 @@ export function signIn(userId: string): User {
   }
 
   return db.tx(() => {
+    checkSignInGuards(user);
+
     session.login(user.id);
 
     reportSignIn(user);

@@ -83,6 +83,51 @@ export async function authorizeAsync(action: AuthAction): Promise<void> {
   }
 }
 
+/** A function that decides whether a user may be signed in now. */
+export type SignInGuard = (user: User) => boolean | Promise<boolean>;
+
+/*
+ * The guards signIn asks. They are kept apart from the hooks, so a call of
+ * configure() removes none: a guard belongs to the package that added it.
+ */
+const signInGuards: SignInGuard[] = [];
+
+/**
+ * Adds a guard that signIn asks before it starts a session. The user is
+ * signed in only when every guard returns `true`. Any other answer, and a
+ * throw, refuse the sign in. A package that adds a step to a sign in calls
+ * it once when its module loads, so the step holds whatever the app's own
+ * setup passes: `@elements/auth-two-factor` adds a guard that allows a user
+ * with two-factor on only after a correct code. A guard added twice is
+ * asked once.
+ *
+ * @server
+ */
+export function guardSignIn(guard: SignInGuard): void {
+  if (!signInGuards.includes(guard)) {
+    signInGuards.push(guard);
+  }
+}
+
+/**
+ * Throws an AuthError unless every sign-in guard allows the user.
+ *
+ * @server
+ * @redirect to=checkSignInGuardsAsync
+ */
+export function checkSignInGuards(user: User): void {
+  throw new Error("@elements/auth: checkSignInGuards() is called through checkSignInGuardsAsync().");
+}
+
+/** @server */
+export async function checkSignInGuardsAsync(user: User): Promise<void> {
+  for (const guard of signInGuards) {
+    if ((await guard(user)) !== true) {
+      throw new AuthError();
+    }
+  }
+}
+
 /**
  * Calls the app's `onSignIn` hook, when one was passed.
  *

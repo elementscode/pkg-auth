@@ -184,6 +184,7 @@ Each function has the `@server` build tag and is imported from
 | `requireUser(): User` | The signed-in user. Throws `AuthError` (401) without one. |
 | `requireRoles(roles): User` | The signed-in user, who must hold every role named. Throws `AuthError` (401) when nobody is signed in and `ForbiddenError` (403) when a role is missing. |
 | `signIn(userId): User` | Calls `session.login(user.id)`, then `onSignIn`. Throws `AuthError` for a missing or disabled user. Checks no password or code. |
+| `guardSignIn(guard): void` | Adds `guard: (user: User) => boolean \| Promise<boolean>`, which `signIn` asks before it starts a session. Only `true` from every guard signs the user in, and any other answer throws `AuthError`. A package that adds a step to a sign in calls it when its module loads, and `configure` removes no guard. |
 | `signOut(): void` | Calls `onSignOut`, then `session.logout()`. |
 | `newToken(): string` | A random token for a link, 32 bytes as URL-safe text. |
 | `hashToken(token): string` | The SHA-256 of a token in hex. |

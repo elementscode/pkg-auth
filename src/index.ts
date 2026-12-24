@@ -1,4 +1,4 @@
-export { configure, AuthHooks } from "./configure";
+export { configure, guardSignIn, AuthHooks } from "./configure";
 export * from "./models";
 export { SampleOptions, SamplePeople, sample } from "./sample";
 export {
