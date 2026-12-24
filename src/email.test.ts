@@ -49,6 +49,23 @@ test("an email address is one mailbox", () => {
     }
   });
 
+  test("isEmail is false for seven texts the rule of email() allows, because a user's email is the address alone", () => {
+    const allowedByEmail = [
+      "Ada <a@x.test>",
+      "a@x.test b@evil.test",
+      "a@x.test\u0000",
+      "a@@x.test",
+      "@x.test",
+      "a@",
+      "a(b@evil.test)@x.test",
+    ];
+
+    for (const text of allowedByEmail) {
+      equal(isEmail(text), false, JSON.stringify(text));
+      equal(throws(() => createUser({ email: text, name: "Nobody" })) instanceof ValidationError, true, JSON.stringify(text));
+    }
+  });
+
   test("isEmail answers for 200,000 characters at once, whatever they are", () => {
     const hostile = [
       "a@" + ".".repeat(200000) + "@",

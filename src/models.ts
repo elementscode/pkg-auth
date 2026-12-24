@@ -1,3 +1,5 @@
+import { isEmailAddress } from "@elements/app";
+
 /** What a person can do in auth's own pages. The app's authorize hook is given one. */
 export enum AuthAction {
   /** Open the users page and read every user with their roles. */
@@ -114,7 +116,7 @@ function isSpaceOrControl(char: string): boolean {
  * character, so the time it takes grows with the length and no text takes
  * long.
  */
-export function isEmail(email: string): boolean {
+function isBareAddress(email: string): boolean {
   if (typeof email !== "string" || email.length > MAX_EMAIL_LENGTH) {
     return false;
   }
@@ -150,6 +152,22 @@ export function isEmail(email: string): boolean {
   }
 
   return at > 0 && dots > 0;
+}
+
+/**
+ * True when the text is an email address a user can have. `isEmailAddress`
+ * of `@elements/app` decides whether a text is one address: it is the rule
+ * `email()` applies to each address it sends to. That rule allows a display
+ * name, as in `Ada <ada@example.test>`. A user's email is also what the
+ * user is found by, so it is the address alone: `isBareAddress` refuses a
+ * name, a comment and a quoted part first, and bounds the text to 254
+ * characters before `isEmailAddress` reads it. It is server code, as
+ * `isEmailAddress` is: a form's address is checked where it is accepted.
+ *
+ * @server
+ */
+export function isEmail(email: string): boolean {
+  return isBareAddress(email) && isEmailAddress(email);
 }
 
 /**

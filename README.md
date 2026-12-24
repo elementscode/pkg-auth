@@ -195,7 +195,9 @@ the next request. No function sets `disabledAt` or deletes a user: an app
 sets `auth.users.disabledAt` in its own query.
 
 `@elements/auth/models` exports the types and `normalizeEmail`, `isEmail`,
-`normalizeRoles`, `hasEveryRole` and `roleLabel`.
+`normalizeRoles`, `hasEveryRole` and `roleLabel`. `isEmail` has the
+`@server` build tag: it calls `isEmailAddress` of `@elements/app`, then
+refuses a display name, so a user's email is the address alone.
 
 ## Permissions
 
