@@ -17,12 +17,22 @@ const KEEPS_ACCESS = "This change would leave you unable to manage roles, so it 
  * still holds the right afterwards, so the last person who can manage
  * roles can never be removed.
  *
+ * One call writes at a time. Each takes a Postgres advisory lock for its
+ * transaction and asks the hook again once it holds the lock, so a caller
+ * whose own role another call removed while this one waited is refused. Of
+ * two people who remove each other at the same moment, one is saved and
+ * the other is refused.
+ *
  * @rpc
  */
 export function saveRoles(userId: string, roles: string[]): User {
   authorize(AuthAction.ManageRoles);
 
   return db.tx(() => {
+    db.query`select pg_advisory_xact_lock(hashtext('auth.saveRoles'))`;
+
+    authorize(AuthAction.ManageRoles);
+
     const saved = setRoles(userId, roles);
 
     try {
