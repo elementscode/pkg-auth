@@ -96,9 +96,8 @@ auth.configure({
 The `authorize` hook of every other `@elements` package is written the same
 way, with `auth.requireRoles` or `auth.currentUser`.
 
-The services scaffold shows this package in a full app:
-`apps/services/setup/packages.ts` and
-`apps/services/app/pages/users/template.ehtml`.
+`elements scaffold show services` describes the services scaffold, which uses
+this package in `setup/packages.ts` and `app/pages/users/template.ehtml`.
 
 ## Hooks
 
