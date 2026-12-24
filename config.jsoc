@@ -3,6 +3,9 @@
   description: "Users and roles for an app. Check who is signed in and which roles they hold, and change each user's roles on a users page.",
   keywords: ["authentication", "access control", "user management", "admin", "members"],
   version: "0.1.0",
+  engines: {
+    elements: ">=0.39.0-0",
+  },
 
   package: {
     peerDependencies: {
