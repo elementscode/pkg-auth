@@ -1,8 +1,10 @@
 # @elements/auth
 
 The users of an app, their roles, the functions that say who is signed in,
-and a page that lists the users and edits their roles. The package has no
-sign-in page: `@elements/auth-password` adds sign-in, sign-up and reset.
+and a page that lists the users and edits their roles.
+`@elements/auth-password` adds the sign-in, sign-up and reset pages.
+
+Its page: https://elements.dev/packages/@elements/auth
 
 ## Integration
 
