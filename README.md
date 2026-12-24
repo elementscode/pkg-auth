@@ -143,7 +143,7 @@ each hook.
 
 | Hook | Type | Meaning |
 |---|---|---|
-| `authorize` | `(action: AuthAction) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. With nobody signed in the package throws `AuthError` (401) and does not call the hook. |
+| `authorize` | `(action: AuthAction, about?: RolesChange) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other value, and no hook, throw `ForbiddenError`. An error the hook throws is thrown on unchanged. With nobody signed in the package throws `AuthError` (401) and does not call the hook. For `AuthAction.ManageRoles`, `about` is `{ userId, roles }`: the id of the user whose roles change and the roles `saveRoles` then writes. |
 | `onSignIn` | `(user: User) => unknown` | Called by `signIn` after the session starts, in the same `db.tx()`. A throw refuses the sign in. |
 | `onSignOut` | `(user: User) => unknown` | Called by `signOut` before the session ends. |
 

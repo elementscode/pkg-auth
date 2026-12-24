@@ -9,6 +9,18 @@ export enum AuthAction {
   ManageRoles,
 }
 
+/**
+ * What the authorize hook is told about `AuthAction.ManageRoles`: one
+ * change of a user's roles.
+ */
+export interface RolesChange {
+  /** The id of the user whose roles change. */
+  userId: string;
+
+  /** The roles the user holds once the change is saved, as normalizeRoles returns them. */
+  roles: string[];
+}
+
 /** A row of auth.users. */
 export interface User {
   id: string;

@@ -1,5 +1,5 @@
 import { AuthError, ForbiddenError } from "@elements/app";
-import { AuthAction, User } from "./models";
+import { AuthAction, RolesChange, User } from "./models";
 import { currentUser } from "./services";
 
 /**
@@ -20,9 +20,11 @@ export interface AuthHooks {
    * Decides whether the current session may take an action in auth's
    * own pages, the user list and the role editor. It is given the action
    * and allows it by returning `true`. Any other value refuses, and so does
-   * a throw. With no `authorize` passed, they refuse.
+   * a throw. With no `authorize` passed, they refuse. For
+   * `AuthAction.ManageRoles` it is also given `about`: the user whose roles
+   * change and the roles the change gives them.
    */
-  authorize?: (action: AuthAction) => boolean | Promise<boolean>;
+  authorize?: (action: AuthAction, about?: RolesChange) => boolean | Promise<boolean>;
 }
 
 let hooks: AuthHooks = {};
@@ -64,12 +66,12 @@ const PUBLIC_ACTIONS: AuthAction[] = [];
  * @server
  * @redirect to=authorizeAsync
  */
-export function authorize(action: AuthAction): void {
+export function authorize(action: AuthAction, about?: RolesChange): void {
   throw new Error("@elements/auth: authorize() is called through authorizeAsync().");
 }
 
 /** @server */
-export async function authorizeAsync(action: AuthAction): Promise<void> {
+export async function authorizeAsync(action: AuthAction, about?: RolesChange): Promise<void> {
   if (!PUBLIC_ACTIONS.includes(action) && (await currentUser()) === undefined) {
     throw new AuthError();
   }
@@ -78,7 +80,7 @@ export async function authorizeAsync(action: AuthAction): Promise<void> {
     throw new ForbiddenError("@elements/auth: pass an authorize function to auth.configure() to allow access.");
   }
 
-  if ((await hooks.authorize(action)) !== true) {
+  if ((await hooks.authorize(action, about)) !== true) {
     throw new ForbiddenError();
   }
 }
