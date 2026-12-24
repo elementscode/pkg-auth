@@ -93,6 +93,26 @@ auth.configure({
 The optional hooks are `onSignIn` and `onSignOut`: see Hooks.
 `elements scaffold show services` describes an app with `@elements/auth`.
 
+### Sample Data
+
+`auth.sample()` adds an owner, three staff and six customers to a
+development app and returns them, so the `sample` of another package takes
+their ids. `ownerRoles` and `staffRoles` are the role names the app's own
+checks ask for. `elements run app/scripts/sample.ts` runs this file:
+
+```ts app/scripts/sample.ts
+import "../../setup";
+import * as auth from "@elements/auth";
+
+function main(): void {
+  const people = auth.sample({ ownerRoles: ["owner"] });
+
+  console.log(people.customers.map((user) => user.id));
+}
+
+main();
+```
+
 ## Hooks
 
 `configure(hooks?: AuthHooks): void` takes no options. The package awaits
@@ -128,6 +148,7 @@ Each function has the `@server` build tag and is imported from
 | Function | Result |
 |---|---|
 | `createUser({ email, name, roles? }): User` | Adds a user, and creates a role that does not exist yet. Throws `ValidationError` for a bad email or one that exists. Sets no password and sends no email. |
+| `sample(options?): SamplePeople` | Adds sample users and returns `{ owner, staff, customers, all, created }`: one `User`, three lists of them, and how many this call added. Options: `{ staff = 3, customers = 6, ownerRoles = [], staffRoles = [] }`, with at most 8 staff and 20 customers. Each user has an invented name and an address at `example.test`. A customer holds no role, and no role is created unless one is passed. A user is found by email, so a second call adds nobody and returns the same users. It sets no password, and throws `ForbiddenError` on a deploy machine. |
 | `findUser(id): User \| undefined` | The user with an id. |
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |

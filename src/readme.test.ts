@@ -49,3 +49,18 @@ test("the readme's authorize hooks", () => {
   auth.signOut();
   auth.configure();
 });
+
+/* The body of the README's sample program. */
+function sampleAsTheReadmeDoes(): string[] {
+  const people = auth.sample({ ownerRoles: ["owner"] });
+
+  return people.customers.map((user) => user.id);
+}
+
+test("the readme's sample program returns the ids of six customers, and its owner passes the readme's hook", () => {
+  const ids = sampleAsTheReadmeDoes();
+
+  equal(ids.length, 6);
+  equal(ids.every((id) => auth.findUser(id)?.roles.length === 0), true);
+  equal(auth.sample().owner.roles, ["owner"]);
+});
