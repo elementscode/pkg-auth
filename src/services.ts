@@ -7,11 +7,17 @@ import { NewUser, User, UsersPage, hasEveryRole, isEmail, normalizeEmail, normal
  * row of auth.roles yet becomes one. Called inside a transaction.
  */
 function writeRoles(userId: string, names: string[]): void {
+  // The names are written in name order whatever order they were given in.
+  // Each new name is held until the transaction ends, so two calls that
+  // wrote the same new names in opposite orders would each wait for the
+  // other, and Postgres would stop one with "deadlock detected".
   db.query`
     insert into auth.roles (
       name
     )
-    select unnest(${names}::text[])
+    select given.name
+    from unnest(${names}::text[]) as given (name)
+    order by given.name
     on conflict (name) do nothing
   `;
 
