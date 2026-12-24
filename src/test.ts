@@ -1,11 +1,23 @@
-import { AuthError, ForbiddenError, Request, Response, db, equal, session, test, throws } from "@elements/app";
+import {
+  AuthError,
+  ForbiddenError,
+  Request,
+  Response,
+  ValidationError,
+  db,
+  equal,
+  session,
+  test,
+  throws,
+} from "@elements/app";
 import { configure } from "./configure";
-import { AuthAction, User } from "./models";
+import { AuthAction, User, roleLabel } from "./models";
 import {
   createUser,
   currentUser,
   findUser,
   findUserByEmail,
+  findUsersPage,
   hasUsers,
   listRoles,
   listUsers,
@@ -384,13 +396,17 @@ test("auth", () => {
       page: 1,
       pageSize: 50,
       pages: 1,
+      search: "",
+      withRole: true,
       roles: ["admin", "employee", "finance"],
     };
     const page = new Users({ data }).toHtml();
 
     equal(page.includes(user.email), true);
-    equal(page.includes("employee"), true);
-    equal(page.includes("finance"), true);
+    equal(page.includes(">Employee<"), true);
+    equal(page.includes(">Finance<"), true);
+    equal(page.includes(`data-auth-user-edit='${user.id}'`) || page.includes(`data-auth-user-edit="${user.id}"`), true);
+    equal(page.includes("1 user with a role."), true);
     equal(page.includes("<html"), false);
   });
 
@@ -403,6 +419,8 @@ test("auth", () => {
       page: 2,
       pageSize: 50,
       pages: 3,
+      search: "",
+      withRole: true,
       roles: ["employee"],
     };
     const page = new Users({ data }).toHtml();
@@ -425,7 +443,7 @@ test("auth", () => {
 
     configure({ authorize: () => true });
 
-    const data = load(req, {} as Response);
+    const data = load({ query: { show: "all", q: user.email } } as unknown as Request, {} as Response);
 
     configure();
 
@@ -463,7 +481,7 @@ test("auth", () => {
 
     equal(throws(() => saveRoles(user.id, ["owner"])).message, "refused");
 
-    const data = load({} as Request, {} as Response);
+    const data = load({ query: { q: user.email } } as unknown as Request, {} as Response);
 
     configure();
 
@@ -516,12 +534,99 @@ test("auth", () => {
 
     configure({ authorize: () => true });
 
-    const second = load({ query: { page: "2" } } as unknown as Request, {} as Response);
+    const second = load({ query: { page: "2", show: "all" } } as unknown as Request, {} as Response);
 
     configure();
 
     equal(second.page, 2);
     equal(second.users.length > 0, true);
+  });
+
+  test("findUsersPage lists users in name order, and keeps those with a role or those a search finds", () => {
+    const mark = crypto.randomUUID().slice(0, 8);
+    const zed = createUser({ email: uniqueEmail("zed"), name: `${mark} Zed`, roles: ["finance"] });
+    const amy = createUser({ email: uniqueEmail("amy"), name: `${mark} amy` });
+    const bob = createUser({ email: uniqueEmail("bob"), name: `${mark} Bob`, roles: ["employee"] });
+
+    // Name order, whatever the letter case and the order they were added in.
+    equal(findUsersPage({ search: mark }).users.map((user) => user.id), [amy.id, bob.id, zed.id]);
+    equal(findUsersPage({ search: mark }).total, 3);
+
+    // Only the users who hold a role.
+    equal(findUsersPage({ search: mark, withRole: true }).users.map((user) => user.id), [bob.id, zed.id]);
+    equal(findUsersPage({ search: mark, withRole: true }).total, 2);
+
+    // A search reads the email as well as the name, in any letter case.
+    equal(findUsersPage({ search: amy.email.toUpperCase() }).users.map((user) => user.id), [amy.id]);
+
+    // A percent sign is text to find, not a pattern.
+    equal(findUsersPage({ search: `${mark}%` }).total, 0);
+  });
+
+  test("the users page lists the users with a role unless the query asks for everyone", () => {
+    const mark = crypto.randomUUID().slice(0, 8);
+    const staff = createUser({ email: uniqueEmail("staff"), name: `${mark} Staff`, roles: ["employee"] });
+    const customer = createUser({ email: uniqueEmail("customer"), name: `${mark} Customer` });
+
+    configure({ authorize: () => true });
+
+    const held = load({ query: { q: mark } } as unknown as Request, {} as Response);
+    const everyone = load({ query: { q: mark, show: "all" } } as unknown as Request, {} as Response);
+
+    configure();
+
+    equal([held.withRole, held.search, held.total], [true, mark, 1]);
+    equal(held.users.map((user) => user.id), [staff.id]);
+    equal([everyone.withRole, everyone.total], [false, 2]);
+    equal(everyone.users.map((user) => user.id), [customer.id, staff.id]);
+
+    // The links to the other pages keep the search and the choice.
+    const page = new Users({ data: { ...everyone, total: 120, page: 2, pages: 3 } }).toHtml();
+
+    equal(page.includes(`?page=3&amp;q=${mark}&amp;show=all#auth-users-list`) ||
+      page.includes(`?page=3&q=${mark}&show=all#auth-users-list`), true);
+    equal(page.includes(`120 users matching &quot;${mark}&quot;.`) || page.includes(`120 users matching "${mark}".`), true);
+  });
+
+  test("saveRoles saves the roles the editor holds and returns the user with them", () => {
+    const user = makeUser("grace", ["employee"]);
+
+    configure({ authorize: () => true });
+
+    const saved = saveRoles(user.id, ["finance", " admin ", "finance"]);
+
+    configure();
+
+    equal(saved.id, user.id);
+    equal(saved.roles, ["admin", "finance"]);
+    equal(findUser(user.id)?.roles, ["admin", "finance"]);
+  });
+
+  test("saveRoles refuses the change that removes the last admin's own right to manage roles", () => {
+    const role = `admin-${crypto.randomUUID().slice(0, 8)}`;
+    const admin = makeUser("lastadmin", [role, "employee"]);
+    const other = makeUser("other", ["employee"]);
+
+    // The app allows the action to the one signed-in person, when they hold the role.
+    configure({ authorize: () => findUser(admin.id)?.roles.includes(role) === true });
+
+    const error = throws(() => saveRoles(admin.id, ["employee"]));
+
+    equal(error instanceof ValidationError, true);
+    equal(error.message, "This change would leave you unable to manage roles, so it was not saved.");
+    equal(findUser(admin.id)?.roles, ["employee", role].sort(), "the write was undone");
+
+    // The admin still changes anyone else, and their own other roles.
+    equal(saveRoles(other.id, ["finance"]).roles, ["finance"]);
+    equal(saveRoles(admin.id, [role]).roles, [role]);
+
+    configure();
+  });
+
+  test("roleLabel writes a role's name with a capital and spaces", () => {
+    equal(roleLabel("finance"), "Finance");
+    equal(roleLabel("account-manager"), "Account manager");
+    equal(roleLabel("read_only"), "Read only");
   });
 
   test("newToken is different each time, and hashToken is the SHA-256 of the token in hex", () => {

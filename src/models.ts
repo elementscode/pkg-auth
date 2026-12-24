@@ -30,10 +30,10 @@ export interface User {
 
 /** One page of the users list. */
 export interface UsersPage {
-  /** The users of this page, oldest first. */
+  /** The users of this page, in the order of the function that read them. */
   users: User[];
 
-  /** The count of every user. */
+  /** The count of every user the page is one page of. */
   total: number;
 
   /** The page shown, from 1. */
@@ -44,6 +44,30 @@ export interface UsersPage {
 
   /** How many pages there are, at least 1. */
   pages: number;
+}
+
+/** Which users findUsersPage reads. */
+export interface UsersFilter {
+  /** Text a user's name or email holds, in any letter case. Empty for every user. */
+  search?: string;
+
+  /** True for only the users who hold at least one role. */
+  withRole?: boolean;
+
+  /** The page to read, from 1. */
+  page?: number;
+}
+
+/**
+ * A role's name as a page shows it. A role has only the name a check asks
+ * for, so the label is that name with its first letter in upper case and
+ * each dash or underscore as a space: "finance" is "Finance" and
+ * "account-manager" is "Account manager".
+ */
+export function roleLabel(name: string): string {
+  const words = name.replace(/[-_]+/g, " ").trim();
+
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** A user to create. */

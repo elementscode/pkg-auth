@@ -1,77 +1,138 @@
 import "./style.css";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
+import { Dialog, DialogClose, DialogFooter } from "@elements/ui/dialog";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
 import { PageHeader } from "@elements/ui/page-header";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { TableFrame } from "@elements/ui/table-frame";
 import { TagsInput } from "@elements/ui/tags-input";
-import { User } from "../../models";
+import { ToolbarForm } from "@elements/ui/toolbar";
+import { User, roleLabel } from "../../models";
 import type { UsersData } from "./index";
 import { saveRoles } from "../../rpc";
 
-/** One row of the list: the user and the role names in its roles box. */
-export interface UserRolesRow {
-  user: User;
+/** The values of the filter that chooses which users are listed. */
+const SHOW_OPTIONS = [
+  { value: "roles", label: "With a role" },
+  { value: "all", label: "Everyone" },
+];
+
+/** The user whose roles the dialog edits, and the role names in its box. */
+export interface RolesEditor {
+  open: boolean;
+  userId: string;
+  name: string;
+  email: string;
   roles: string[];
-  saved: boolean;
   error: string;
 
   /** True from a press on Save until the server answers. */
-  saving?: boolean;
+  saving: boolean;
 }
 
-export function toRows(users: User[]): UserRolesRow[] {
-  return users.map((user) => ({ user, roles: [...user.roles], saved: false, error: "" }));
+export function closedEditor(): RolesEditor {
+  return { open: false, userId: "", name: "", email: "", roles: [], error: "", saving: false };
+}
+
+/* How many users the list holds and which, for the line under the title. */
+function summary(data: UsersData): string {
+  const count = data.total === 1 ? "1 user" : `${data.total} users`;
+  const held = data.withRole ? " with a role" : "";
+  const found = data.search === "" ? "" : ` matching "${data.search}"`;
+
+  return `${count}${held}${found}.`;
+}
+
+/* The query of another page of the same list, with the same filter. */
+function pageHref(data: UsersData, page: number): string {
+  const search = data.search === "" ? "" : `&q=${encodeURIComponent(data.search)}`;
+  const show = data.withRole ? "" : "&show=all";
+
+  return `?page=${page}${search}${show}#auth-users-list`;
+}
+
+/* A user's roles as the row shows them, each with its own key. */
+function badges(user: User): { id: string; label: string }[] {
+  return user.roles.map((role) => ({ id: role, label: roleLabel(role) }));
+}
+
+/* Opens the dialog with the roles a user holds now. */
+function edit(editor: RolesEditor, user: User): void {
+  editor.userId = user.id;
+  editor.name = user.name;
+  editor.email = user.email;
+  editor.roles = [...user.roles];
+  editor.error = "";
+  editor.open = true;
+}
+
+/* The Edit button of the user the dialog was opened for. The dialog gives
+   it the focus back when it closes. */
+function editButton(editor: RolesEditor): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-auth-user-edit="${editor.userId}"]`);
 }
 
 /*
- * Saves the role names in a row's box. A name typed for the first time
- * becomes a role, so it is added to the roles every box offers.
+ * Saves the role names in the dialog's box, puts the saved user in its row
+ * and closes the dialog. A name typed for the first time becomes a role, so
+ * it is added to the roles the box offers. A refusal keeps the dialog open
+ * with the reason over its buttons.
  */
-function onSave(row: UserRolesRow, offered: string[]): void {
-  if (row.saving) {
+function onSave(users: User[], editor: RolesEditor, offered: string[]): void {
+  if (editor.saving) {
     return;
   }
 
-  row.saving = true;
+  editor.saving = true;
+  editor.error = "";
 
   try {
-    row.user = saveRoles(row.user.id, row.roles);
-    row.roles = [...row.user.roles];
+    const saved = saveRoles(editor.userId, editor.roles);
+    const at = users.findIndex((user) => user.id === saved.id);
 
-    for (const role of row.user.roles) {
+    if (at !== -1) {
+      users[at] = saved;
+    }
+
+    for (const role of saved.roles) {
       if (!offered.includes(role)) {
         offered.push(role);
         offered.sort();
       }
     }
 
-    row.saved = true;
-    row.error = "";
+    editor.open = false;
   } catch (err: any) {
-    row.saved = false;
-    row.error = err.message || "The roles were not saved.";
+    editor.error = err.message || "The roles were not saved.";
   }
 
-  row.saving = false;
+  editor.saving = false;
 }
 
 /**
- * The whole content of the users page: the page's header, and one page of
- * the users in a table, each with a box to edit their roles. The box offers
- * the roles that exist, and a name typed into it becomes a new role when it
- * is saved. Saving calls the package's `saveRoles`, which the app's
- * `authorize` hook guards. The links to the other pages of the list are
- * under the table, each a query on the page the browser is on, so the
- * template takes no `links`. `data` is what the page's `load` returns.
+ * The whole content of the users page: the page's header with the count of
+ * the users listed, a search by name or email with a choice between the
+ * users who hold a role and every user, and one page of the users in a
+ * table, each with the roles they hold. Edit on a row opens a dialog with
+ * a box of that user's roles. The box offers the roles that exist, and a
+ * name typed into it becomes a new role when it is saved. Saving calls the
+ * package's `saveRoles`, which the app's `authorize` hook guards, and the
+ * row then shows the saved roles. The search, the choice and the links to
+ * the other pages of the list are each a query on the page the browser is
+ * on, so the template takes no `links`. `data` is what the page's `load`
+ * returns.
  */
 <Users (
   data: UsersData,
-  private rows: UserRolesRow[] = toRows(data.users),
+  private users: User[] = [...data.users],
   private offered: string[] = [...data.roles],
+  private editor: RolesEditor = closedEditor(),
 )>
   <section class="auth-users stack is-lg">
-    <PageHeader title={data.title} />
+    <PageHeader title={data.title} description={summary(data)} />
 
     <TableFrame
       id="auth-users-list"
@@ -79,43 +140,88 @@ function onSave(row: UserRolesRow, offered: string[]): void {
       page={data.page}
       pageSize={data.pageSize}
       total={data.total}
-      href={(page: number) => `?page=${page}#auth-users-list`}
+      filtered={data.search !== ""}
+      href={(page: number) => pageHref(data, page)}
+      emptyTitle={data.withRole ? "No user has a role yet" : "No users yet"}
+      emptyDescription={data.withRole ? "Choose Everyone to list every user." : ""}
+      filteredTitle="No users match"
+      filteredDescription="Change the search."
     >
+      <ToolbarForm slot="toolbar" label="Filter users">
+        <Input slot="search" type="search" name="q" value={data.search} placeholder="Search by name or email"
+               aria-label="Search users" />
+        <NativeSelect name="show" value={data.withRole ? "roles" : "all"} options={SHOW_OPTIONS}
+                      aria-label="Users to list" />
+        <Button slot="actions" type="submit" variant="outline">Filter</Button>
+      </ToolbarForm>
+
       <Table label={data.title} class="auth-user-list">
         <table>
           <thead>
             <tr>
               <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
+              <TableHead class="auth-user-email-column">Email</TableHead>
               <TableHead>Roles</TableHead>
-              <TableHead></TableHead>
+              <TableHead align="end"><span class="sr-only">Actions</span></TableHead>
             </tr>
           </thead>
           <tbody>
-            <tr e:for={row of rows}>
-              <TableCell>
-                {row.user.name}
-                <Badge variant="neutral" e:if={row.user.disabledAt}>Disabled</Badge>
+            <tr e:for={user of users}>
+              <TableCell wrap>
+                <span class="auth-user-name">
+                  {user.name}
+                  <Badge variant="neutral" e:if={user.disabledAt}>Disabled</Badge>
+                </span>
+                <span class="auth-user-email auth-user-email-under">{user.email}</span>
               </TableCell>
-              <TableCell class="auth-user-email">{row.user.email}</TableCell>
-              <TableCell>
-                <TagsInput
-                  value={row.roles}
-                  suggestions={offered}
-                  blurBehavior="add"
-                  aria-label={`Roles of ${row.user.email}`}
-                  placeholder="Add a role"
-                />
-                <p class="auth-user-error" role="alert">{row.error}</p>
+              <TableCell class="auth-user-email auth-user-email-column">{user.email}</TableCell>
+              <TableCell wrap>
+                <span class="auth-user-roles">
+                  <Badge e:for={role of badges(user)} variant="neutral">{role.label}</Badge>
+                </span>
               </TableCell>
-              <TableCell align="end" class="auth-user-actions">
-                <span class={["auth-user-saved", !row.saved && "is-waiting"]} role="status">Saved</span>
-                <Button size="sm" loading={row.saving === true} onclick={() => onSave(row, offered)}>Save</Button>
+              <TableCell align="end">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-auth-user-edit={user.id}
+                  aria-label={`Edit the roles of ${user.name}`}
+                  onclick={() => edit(editor, user)}
+                >
+                  Edit
+                </Button>
               </TableCell>
             </tr>
           </tbody>
         </table>
       </Table>
     </TableFrame>
+
+    <Dialog
+      open={editor.open}
+      title={`Roles of ${editor.name}`}
+      description={editor.email}
+      finalFocus={() => editButton(editor)}
+    >
+      <form class="stack is-md" onsubmit={() => onSave(users, editor, offered)}>
+        <Field label="Roles" description="A name that is not a role yet becomes one when it is saved.">
+          <TagsInput
+            value={editor.roles}
+            suggestions={offered}
+            blurBehavior="add"
+            placeholder="Add a role"
+          />
+        </Field>
+
+        <p class="auth-user-error" role="alert">{editor.error}</p>
+
+        <DialogFooter>
+          <DialogClose>
+            <Button>Cancel</Button>
+          </DialogClose>
+          <Button type="submit" variant="primary" loading={editor.saving}>Save</Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
   </section>
 </Users>

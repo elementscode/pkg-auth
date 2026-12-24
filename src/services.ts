@@ -1,6 +1,6 @@
 import { AuthError, ForbiddenError, NotFoundError, ValidationError, db, session, sql } from "@elements/app";
 import { reportSignIn, reportSignOut } from "./configure";
-import { NewUser, User, UsersPage, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
+import { NewUser, User, UsersFilter, UsersPage, hasEveryRole, isEmail, normalizeEmail, normalizeRoles } from "./models";
 
 /*
  * Makes the roles of a user exactly the names given. A name that is not a
@@ -161,6 +161,67 @@ export function listUsersPage(page: number = 1): UsersPage {
     select ${USER}
     from auth.users u
     order by u.createdAt, u.id
+    limit ${USERS_PAGE_SIZE}
+    offset ${(shown - 1) * USERS_PAGE_SIZE}
+  `.all();
+
+  return { users, total, page: shown, pageSize: USERS_PAGE_SIZE, pages };
+}
+
+/**
+ * One page of the users in name order, fifty to a page, with the count of
+ * the users the filter keeps. `search` keeps the users whose name or email
+ * holds the text, and `withRole` keeps the users who hold a role. A page
+ * past the last one is the last one.
+ *
+ * @server
+ */
+export function findUsersPage(filter: UsersFilter = {}): UsersPage {
+  const text = (filter.search ?? "").trim();
+  const pattern = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  const withRole = filter.withRole === true;
+
+  const total = db.query<{ count: number }>`
+    select count(*)::int as count
+    from auth.users u
+    where (
+        ${text}::text = ''
+        or u.name ilike ${pattern}
+        or u.email ilike ${pattern}
+      )
+      and (
+        not ${withRole}::boolean
+        or exists (
+          select 1
+          from auth.userRoles ur
+          where ur.userId = u.id
+        )
+      )
+  `.firstOrThrow("count returned no row").count;
+
+  const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
+  const shown = Math.min(Math.max(1, Math.floor(filter.page ?? 1) || 1), pages);
+
+  const users = db.query<User>`
+    select ${USER}
+    from auth.users u
+    where (
+        ${text}::text = ''
+        or u.name ilike ${pattern}
+        or u.email ilike ${pattern}
+      )
+      and (
+        not ${withRole}::boolean
+        or exists (
+          select 1
+          from auth.userRoles ur
+          where ur.userId = u.id
+        )
+      )
+    order by
+      lower(u.name),
+      u.email,
+      u.id
     limit ${USERS_PAGE_SIZE}
     offset ${(shown - 1) * USERS_PAGE_SIZE}
   `.all();

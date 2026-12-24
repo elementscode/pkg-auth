@@ -67,8 +67,9 @@ import { Users } from "@elements/auth/pages/users/template";
 </html>
 ```
 
-`<Users>` takes no `links`. Its links to the other pages of the list are
-queries on the address the browser is on, such as `?page=2`.
+`<Users>` takes no `links`. Its search, its choice of users and its links to
+the other pages of the list are queries on the address the browser is on,
+such as `?page=2&q=ada&show=all`.
 
 ### Menu
 
@@ -128,9 +129,20 @@ interface User {
 ## Pages
 
 `pages/users` holds `<Users>` and `UsersData`. `UsersData` has `title`, one
-page of `users` with `total`, `page`, `pageSize` and `pages`, and `roles`,
-the name of every role. Each row has a `TagsInput` with the user's roles. A
-name that is not a role yet can be typed, and saving creates the role. The
+page of `users` with `total`, `page`, `pageSize` and `pages`, the `search`
+text and `withRole` of the query, and `roles`, the name of every role.
+
+The page lists the users in name order, fifty to a page, with the count of
+the users listed under its title. It opens on the users who hold a role.
+The query `show=all` lists every user, and `q` finds text in a name or an
+email. Each row shows the user's roles as badges. A role has only its name,
+so a badge writes the name with a capital and with each dash or underscore
+as a space: `account-manager` is "Account manager".
+
+Edit on a row opens a dialog with a `TagsInput` of that user's roles. A
+name that is not a role yet can be typed, and saving creates the role.
+`saveRoles` refuses a change that would take away the caller's own right to
+manage roles, so the last person who can manage roles cannot be removed. The
 page edits roles only. It has no form that adds, disables or deletes a user.
 
 ## API
@@ -145,6 +157,7 @@ Each function has the `@server` build tag and is imported from
 | `findUserByEmail(email): User \| undefined` | The user with an email, in any letter case. |
 | `listUsers(): User[]` | Every user, oldest first. |
 | `listUsersPage(page = 1): UsersPage` | One page of the users, oldest first, fifty to a page. |
+| `findUsersPage({ search?, withRole?, page? }): UsersPage` | One page of the users in name order, fifty to a page. `search` keeps the users whose name or email holds the text, and `withRole` keeps the users who hold a role. `total` counts the users kept. |
 | `hasUsers(): boolean` | True when at least one user exists. |
 | `listRoles(): string[]` | The name of every role, in name order. A role stays after the last user loses it. |
 | `setRoles(userId, roles): User` | Replaces a user's roles, and creates a role that does not exist yet. Throws `NotFoundError` for an id that is not a user. |
@@ -164,7 +177,8 @@ sets `disabledAt` or deletes a user. An app that disables a user sets
 `auth.users.disabledAt` in its own query.
 
 `@elements/auth/models` exports `AuthAction`, `User`, `NewUser`, `UsersPage`,
-`normalizeEmail`, `isEmail`, `normalizeRoles` and `hasEveryRole`.
+`UsersFilter`, `normalizeEmail`, `isEmail`, `normalizeRoles`, `hasEveryRole`
+and `roleLabel`.
 
 ## Permissions
 
@@ -173,7 +187,7 @@ sets `disabledAt` or deletes a user. An app that disables a user sets
 | Action | Allows | Functions that pass it |
 |---|---|---|
 | `AuthAction.ReadUsers` | Open the users page and read every user with their roles. | `load` of the users page |
-| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `<Users>` calls |
+| `AuthAction.ManageRoles` | Replace the roles of a user. | `saveRoles`, the `@rpc` function `<Users>` calls. It asks the hook again after the write and undoes a change that leaves the caller refused. |
 
 ## Tables
 

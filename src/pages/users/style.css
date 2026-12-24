@@ -3,8 +3,7 @@
 /* Rules go in the templates layer, so an app's overrides layer restyles
    them without editing the package. Only @elements/ui tokens are used. */
 @layer templates {
-  .auth-user-email,
-  .auth-user-saved {
+  .auth-user-email {
     color: var(--ink-soft);
   }
 
@@ -13,25 +12,47 @@
     scroll-margin-block-start: var(--space-4);
   }
 
-  /* "Saved" keeps its place in every row and is only shown in a row that
-     was saved, so a save never changes a column's width. */
-  .auth-user-actions {
-    white-space: nowrap;
+  /* A name and the mark of a disabled user, on one line. */
+  .auth-user-name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
   }
 
-  .auth-user-saved {
-    margin-inline-end: var(--space-2);
+  /* The roles a user holds, side by side, on a second line when they do
+     not fit on one. A user with no role has an empty cell. */
+  .auth-user-roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
   }
 
-  .auth-user-saved.is-waiting {
-    visibility: hidden;
+  /* On a wide screen the email has its own column. */
+  .auth-user-email-under {
+    display: none;
   }
 
-  /* The line a refused save is explained on. It keeps its height while it
-     is empty, so a message never changes a row's height. */
+  /* On a narrow screen the email is a second line under the name and its
+     column is left out, so the table fits the screen with no sideways
+     scroll. */
+  @media (max-width: 40rem) {
+    .auth-user-list .auth-user-email-column {
+      display: none;
+    }
+
+    .auth-user-email-under {
+      display: block;
+      min-inline-size: 9rem;
+      overflow-wrap: anywhere;
+      font-size: var(--text-sm);
+    }
+  }
+
+  /* The line a refused save is explained on, over the dialog's buttons. It
+     keeps its height while it is empty, so a message never moves them. */
   .auth-user-error {
     min-block-size: 1lh;
-    margin: var(--space-1) 0 0;
+    margin: 0;
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }
