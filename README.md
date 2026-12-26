@@ -1,10 +1,18 @@
+![The users page: each user's name, email and roles, with a search, a filter by role and an Edit button on each row.](.github/auth.png)
+
 # @elements/auth
 
 The users of an app, their roles, the functions that say who is signed in,
 and a page that lists the users and edits their roles.
 `@elements/auth-password` adds the sign-in, sign-up and reset pages.
 
-Its page: https://elements.dev/packages/@elements/auth
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/auth
+```
+
+Or tell your agent to add `@elements/auth` to your app.
 
 ## Integration
 
